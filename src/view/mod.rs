@@ -6,6 +6,7 @@ mod panels;
 mod pulse;
 mod repositories;
 mod revisions;
+mod settings;
 mod terminal;
 mod theme;
 
@@ -111,6 +112,7 @@ pub(crate) fn review(state: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h_full()
         .fill(kit.c.page)
+        .on_key(State::key)
         .child(toolbar)
         .child(body)
         .children(
@@ -119,12 +121,10 @@ pub(crate) fn review(state: &State, cx: &mut Cx<State>) -> El {
                 .open
                 .then(|| terminal::pane(state, &kit, cx.env().scale)),
         );
-    let root = rune_kit::root(body, layer);
-    if state.terminal.open {
-        root.on_paste(State::terminal_paste)
-    } else {
-        root
+    if let Some(page) = &state.settings.page {
+        layer.push(settings::page(state, page, &kit, cx.chrome_insets()));
     }
+    rune_kit::root(body, layer)
 }
 
 fn alert(key: &'static str, error: &str, kit: &Kit) -> El {

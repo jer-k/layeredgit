@@ -1,5 +1,8 @@
 use diff_stack::ThreeWayChange;
-use std::sync::{Arc, OnceLock};
+use std::{
+    collections::HashSet,
+    sync::{Arc, OnceLock},
+};
 
 use rune::{
     ChromeInsets, Color, Cursor, El, Image, ImageCache, MotionIntent, TextStyle, col, el, row, text,
@@ -83,6 +86,8 @@ pub(super) fn toolbar(state: &State, kit: &Kit, insets: ChromeInsets, layer: &mu
         .child(title);
     if matches!(state.status, Status::Empty) {
         toolbar
+            .child(el().grow(1.0).h_full().window_drag())
+            .child(super::settings::trigger(state, kit))
     } else {
         let branches = row()
             .key("comparison")
@@ -129,6 +134,7 @@ pub(super) fn toolbar(state: &State, kit: &Kit, insets: ChromeInsets, layer: &mu
                     .and_then(crate::repositories::Workspace::active)
                     .map(|_| super::terminal::toggle(state, kit)),
             )
+            .child(super::settings::trigger(state, kit))
     }
 }
 
@@ -369,49 +375,5 @@ pub(super) fn sidebar(state: &State, kit: &Kit, palette: Palette, room: PanelRoo
                 ),
         )
         .child(list)
-        .child(shortcuts(kit, state.can_refresh()))
         .child(super::panels::handle(Panel::Files, room, state, kit))
 }
-
-fn shortcuts(kit: &Kit, can_refresh: bool) -> El {
-    let c = &kit.c;
-    let shortcut = |keys: &[&str], label: &str| {
-        row()
-            .items_center()
-            .gap(4.0)
-            .children(keys.iter().map(|&key| {
-                el().size(17.0, 18.0)
-                    .center()
-                    .radius(kit.radius.sm)
-                    .fill(c.layer_01)
-                    .border(1.0, c.border_muted)
-                    .child(text(key).font(kit.ty.mono).color(c.text_muted))
-            }))
-            .child(
-                text(label)
-                    .font(kit.ty.text_xsmall)
-                    .color(c.text_muted)
-                    .pl(2.0),
-            )
-    };
-    let edits = row().gap(12.0).child(shortcut(&["p", "n"], "New edits"));
-    let edits = if can_refresh {
-        edits.child(shortcut(&["r"], "Refresh"))
-    } else {
-        edits
-    };
-    col()
-        .key("shortcuts")
-        .px(19.0)
-        .py(9.0)
-        .gap(5.0)
-        .border_sides([1.0, 0.0, 0.0, 0.0], c.border_muted)
-        .child(
-            row()
-                .gap(12.0)
-                .child(shortcut(&["j", "k"], "Hunks"))
-                .child(shortcut(&["[", "]"], "Files")),
-        )
-        .child(edits)
-}
-use std::collections::HashSet;

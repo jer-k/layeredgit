@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     ops::Range,
     path::PathBuf,
     sync::{
@@ -7,14 +8,19 @@ use std::{
     },
 };
 
-use rune::{Color, Ime, KeyEvent, Tx, Waker, color};
+use rune::{ChordKey, Color, Ime, KeyEvent, Tx, Waker, color};
 use rune_kit::{
     Kit,
     syntax::{Syntax, SyntaxTheme},
 };
 use term::{Emulator, LocalPty, RexPty, RgbColor, Screen, Size, Source, SourceEvent, key};
 
-use super::State;
+use crate::{
+    keymap::{Action, Context, capture},
+    selection::SCROLL_KEY,
+};
+
+use super::{State, Status as ReviewStatus};
 
 mod keys;
 mod pointer;
@@ -25,9 +31,6 @@ use viewport::{Grid, Viewport};
 pub(crate) const SCREEN_KEY: &str = "terminal-screen";
 pub(crate) const CELL_HEIGHT: f32 = 20.0;
 pub(crate) const CELL_WIDTH: f32 = 7.25;
-const TOGGLE: rune::Chord = rune::Chord::new(rune::ChordKey::Char('`')).with(rune::ChordMod::Ctrl);
-const OPEN: rune::Chord = rune::Chord::new(rune::ChordKey::Char('t')).with(rune::ChordMod::Super);
-const COPY: rune::Chord = rune::Chord::new(rune::ChordKey::Char('c')).with(rune::ChordMod::Super);
 static NEXT_EMULATOR: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Default)]
@@ -45,6 +48,7 @@ pub(crate) struct TerminalPane {
     wheel_remainder: f32,
     viewport: Viewport,
     pointer: pointer::Pointer,
+    pressed: HashSet<ChordKey>,
 }
 
 #[derive(Default)]
@@ -385,6 +389,9 @@ impl TerminalPane {
     }
 
     pub(super) fn set_focus(&mut self, focused: bool) -> bool {
+        if !focused {
+            self.pressed.clear();
+        }
         if std::mem::replace(&mut self.focused, focused) == focused {
             return false;
         }
@@ -445,23 +452,55 @@ impl TerminalPane {
 }
 
 impl State {
-    pub(crate) fn terminal_shortcut(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if TOGGLE.matches_tx(event, tx) && self.terminal_target().is_some() {
-            if !tx.key_repeat() {
-                self.toggle_terminal(tx);
+    pub(super) fn terminal_action(&mut self, action: Action, tx: &mut Tx) -> bool {
+        match action {
+            Action::OpenTerminal => {
+                let Some((cwd, waker)) = self.terminal_target() else {
+                    return false;
+                };
+                if !tx.key_repeat() {
+                    self.show_terminal(cwd, waker, tx);
+                }
             }
-            true
-        } else if OPEN.matches_tx(event, tx)
-            && (!self.terminal.open || tx.focused() != Some(SCREEN_KEY))
-            && let Some((cwd, waker)) = self.terminal_target()
-        {
-            if !tx.key_repeat() {
-                self.show_terminal(cwd, waker, tx);
+            Action::ToggleTerminal if self.terminal_target().is_some() => {
+                if !tx.key_repeat() {
+                    self.toggle_terminal(tx);
+                }
             }
-            true
-        } else {
-            false
+            Action::HideTerminal if self.terminal.open => self.hide_terminal(tx),
+            Action::FocusTerminal if self.terminal.open => tx.focus(SCREEN_KEY, false),
+            Action::FocusDiff => {
+                if matches!(self.status, ReviewStatus::Ready { .. }) && !self.rows.files.is_empty()
+                {
+                    tx.focus(SCROLL_KEY, false);
+                } else {
+                    tx.blur();
+                }
+            }
+            Action::CopyTerminal => {
+                if !self.terminal.copy_selection(tx) {
+                    return false;
+                }
+                tx.live_only();
+            }
+            Action::PasteTerminal => {
+                let id = self.terminal.id;
+                tx.read_clipboard(move |state: &mut Self, content, tx| {
+                    if state.terminal.id != id
+                        || tx.focused() != Some(SCREEN_KEY)
+                        || content.text().is_empty()
+                        || !state
+                            .terminal
+                            .input(true, |emulator| emulator.encode_paste(content.text()))
+                    {
+                        tx.live_only();
+                    }
+                });
+                tx.live_only();
+            }
+            _ => return false,
         }
+        true
     }
 
     pub(crate) fn toggle_terminal(&mut self, tx: &mut Tx) {
@@ -500,6 +539,9 @@ impl State {
     pub(crate) fn hide_terminal(&mut self, tx: &mut Tx) {
         self.terminal.open = false;
         self.terminal.set_focus(false);
+        if tx.focused() == Some(SCREEN_KEY) {
+            self.terminal_action(Action::FocusDiff, tx);
+        }
         tx.instant();
     }
 
@@ -520,15 +562,19 @@ impl State {
     }
 
     pub(crate) fn terminal_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if self.terminal_shortcut(event, tx) {
+        if let Some(action) = self.binding(Context::Terminal, event, tx)
+            && self.run_action(action, tx)
+        {
             return true;
         }
-        if COPY.matches_tx(event, tx) && self.terminal.copy_selection(tx) {
-            tx.live_only();
-            return true;
-        }
-        if keys::super_held(event) && !OPEN.matches_tx(event, tx) {
+        // The open chord reaches a terminal application when the pane already has focus.
+        if keys::super_held(event)
+            && self.binding(Context::Review, event, tx) != Some(Action::OpenTerminal)
+        {
             return false;
+        }
+        if let Some(chord) = capture(event, tx.key_base()) {
+            self.terminal.pressed.insert(chord.key());
         }
         let action = if tx.key_repeat() {
             key::Action::Repeat
@@ -546,8 +592,8 @@ impl State {
 
     pub(crate) fn terminal_key_up(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
         if tx.focused() != Some(SCREEN_KEY)
-            || (keys::super_held(event) && !OPEN.matches_tx(event, tx))
-            || TOGGLE.matches_tx(event, tx)
+            || !capture(event, tx.key_base())
+                .is_some_and(|chord| self.terminal.pressed.remove(&chord.key()))
         {
             return false;
         }
@@ -557,16 +603,6 @@ impl State {
             tx.live_only();
         }
         true
-    }
-
-    pub(crate) fn terminal_paste(&mut self, text: &str, tx: &mut Tx) {
-        if tx.focused() != Some(SCREEN_KEY)
-            || !self
-                .terminal
-                .input(true, |emulator| emulator.encode_paste(text))
-        {
-            tx.live_only();
-        }
     }
 
     pub(crate) fn terminal_ime(&mut self, ime: &Ime, tx: &mut Tx) -> bool {

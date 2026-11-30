@@ -13,12 +13,10 @@ use std::{
     time::Duration,
 };
 
-use rune::{
-    Color, Cursor, Drag, El, Key, KeyEvent, Live, Phase, PopupItem, PopupMenu, Span, TextStyle, Tx,
-    col,
-};
+use rune::{Color, Cursor, Drag, El, Live, Phase, PopupItem, PopupMenu, Span, TextStyle, Tx, col};
 
 use crate::{
+    keymap::Action,
     model::{
         FileBody, Line, RowKind,
         selection::{Point, Selection},
@@ -91,6 +89,10 @@ impl Gesture {
 }
 
 impl DiffSelection {
+    pub(crate) fn has_selection(&self) -> bool {
+        self.value.is_some()
+    }
+
     pub(crate) fn clear(&mut self) {
         self.gesture = None;
         if self.value.take().is_some() {
@@ -107,7 +109,6 @@ impl DiffSelection {
             .focusable(true)
             .tab_index(-1)
             .no_focus_ring()
-            .on_key(State::selection_key)
             .on_drag(move |state: &mut State, drag, tx| state.select_drag(drag, code_inset, tx))
             .on_secondary_press(move |state: &mut State, at, tx| {
                 tx.live_only();
@@ -189,33 +190,23 @@ impl State {
         }
     }
 
-    fn selection_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        let Some(value) = self
-            .selection
-            .value
-            .filter(|_| tx.focused() == Some(SCROLL_KEY))
-        else {
+    pub(crate) fn selection_action(&mut self, action: Action, tx: &mut Tx) -> bool {
+        let Some(value) = self.selection.value else {
             return false;
         };
-        let mods = event.mods;
-        let extra_modifier = if cfg!(target_os = "macos") {
-            mods.ctrl
-        } else {
-            mods.logo
-        };
-        let plain = !mods.shift && !mods.alt && !extra_modifier;
-        if event.key == Key::Escape {
-            self.selection.clear();
-        } else if plain && event.is_command('a') {
-            let all = Selection::all(&self.review, &self.rows, self.filter, value.file);
-            self.set_selection(all);
-        } else if plain && event.is_command('c') {
-            let Some(content) = self.selected_code() else {
-                return false;
-            };
-            write_copy(content, tx);
-        } else {
-            return false;
+        match action {
+            Action::ClearSelection => self.selection.clear(),
+            Action::SelectFileDiff => {
+                let all = Selection::all(&self.review, &self.rows, self.filter, value.file);
+                self.set_selection(all);
+            }
+            Action::CopyDiff => {
+                let Some(content) = self.selected_code() else {
+                    return false;
+                };
+                write_copy(content, tx);
+            }
+            _ => return false,
         }
         tx.live_only();
         true

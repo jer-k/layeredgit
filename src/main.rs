@@ -6,6 +6,7 @@ mod desktop;
 mod frame;
 mod input;
 mod instance;
+mod keymap;
 mod model;
 mod palette;
 mod panels;

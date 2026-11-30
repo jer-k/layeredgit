@@ -2,11 +2,18 @@
 
 pub(crate) mod migration;
 
-use std::{ffi::OsString, path::PathBuf};
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf};
 
-use rune::prefs::{Prefs, PrefsError};
+use rune::{
+    Chord,
+    prefs::{Prefs, PrefsError},
+};
+use serde_json::Value;
+
+use crate::keymap::{Action, Keymap};
 
 const KEY: &str = "repository_sidebar";
+const KEYMAP_KEY: &str = "keymap_overrides";
 const RECENTS_KEY: &str = "recent_repositories";
 type StoredRepository = (PathBuf, Option<OsString>);
 type Stored = (Vec<(OsString, Option<OsString>)>, Option<OsString>, bool);
@@ -53,6 +60,50 @@ impl Preferences {
     }
 }
 
+/// Reads optional shortcut overrides without changing existing workspace preferences.
+#[allow(
+    clippy::print_stderr,
+    reason = "Report invalid preferences without failing startup"
+)]
+pub(crate) fn load_keymap(prefs: &Prefs) -> Keymap {
+    let Some(value) = prefs.get::<Value>(KEYMAP_KEY) else {
+        return Keymap::default();
+    };
+    let Value::Object(entries) = value else {
+        eprintln!("Ignoring {KEYMAP_KEY}: expected an object of action IDs and chords");
+        return Keymap::default();
+    };
+    let bindings = entries.into_iter().filter_map(|(id, binding)| {
+        let Some(action) = Action::from_id(&id) else {
+            eprintln!("Ignoring shortcut for unknown action {id:?}");
+            return None;
+        };
+        let Some(chord) = binding.as_str().and_then(|spec| Chord::parse(spec).ok()) else {
+            eprintln!("Ignoring invalid shortcut for {id:?}: {binding}");
+            return None;
+        };
+        Some((action, chord))
+    });
+    let (keymap, ignored) = Keymap::load(bindings.collect());
+    for (action, conflict) in ignored {
+        eprintln!(
+            "Ignoring shortcut for {:?}: conflicts with {:?}",
+            action.id(),
+            conflict.id()
+        );
+    }
+    keymap
+}
+
+/// Writes just user shortcuts in a separate preference key that older versions can ignore.
+pub(crate) fn save_keymap(prefs: &mut Prefs, keymap: &Keymap) -> Result<(), PrefsError> {
+    let overrides: BTreeMap<_, _> = keymap
+        .overrides()
+        .map(|(action, chord)| (action.id(), chord.to_string()))
+        .collect();
+    prefs.set(KEYMAP_KEY, &overrides)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,5 +136,58 @@ mod tests {
         settings.repositories.clear();
         settings.save(&mut prefs).unwrap();
         assert_eq!(Preferences::load(&Prefs::at(&path)).repositories, []);
+    }
+
+    #[test]
+    #[allow(
+        clippy::unwrap_used,
+        reason = "Temporary preferences and test chords must be valid"
+    )]
+    fn keymap_round_trip_preserves_workspace_and_skips_invalid_entries() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("prefs.json");
+        let mut prefs = Prefs::at(&path);
+        let old_settings = Preferences {
+            repositories: vec![("/existing".into(), Some("main".into()))],
+            selected: Some("/existing".into()),
+            collapsed: true,
+        };
+        old_settings.save(&mut prefs).unwrap();
+        assert_eq!(load_keymap(&Prefs::at(&path)), Keymap::default());
+
+        prefs
+            .set(
+                KEYMAP_KEY,
+                &serde_json::json!({
+                    "next-file": "cmd+shift+l",
+                    "missing-action": "m",
+                    "next-hunk": "invalid chord",
+                    "previous-hunk": 42,
+                    "previous-file": "j",
+                }),
+            )
+            .unwrap();
+
+        let mut keymap = Keymap::default();
+        keymap
+            .rebind(Action::NextFile, Chord::parse("cmd+shift+l").unwrap())
+            .unwrap();
+        assert_eq!(load_keymap(&Prefs::at(&path)), keymap);
+
+        save_keymap(&mut prefs, &keymap).unwrap();
+        let mut prefs = Prefs::at(&path);
+        assert_eq!(
+            prefs.get::<Value>(KEYMAP_KEY),
+            Some(serde_json::json!({
+                "next-file": "shift+super+l",
+            }))
+        );
+        assert_eq!(Preferences::load(&prefs), old_settings);
+
+        save_keymap(&mut prefs, &Keymap::default()).unwrap();
+        assert_eq!(
+            Prefs::at(&path).get::<Value>(KEYMAP_KEY),
+            Some(serde_json::json!({}))
+        );
     }
 }

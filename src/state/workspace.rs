@@ -7,7 +7,7 @@ use std::{
 };
 
 use repo::Branch;
-use rune::{FileDialogOptions, Key, KeyEvent, PointerPress, Tx};
+use rune::{FileDialogOptions, PointerPress, Tx};
 use rune_kit::ComboboxState;
 
 use crate::{
@@ -311,6 +311,7 @@ impl State {
         next.terminal.window_blurred = self.terminal.window_blurred;
         self.terminal.set_focus(false);
         std::mem::swap(&mut next.panels, &mut self.panels);
+        std::mem::swap(&mut next.settings, &mut self.settings);
         next.panels.cancel_drag();
         #[cfg(feature = "dev")]
         std::mem::swap(&mut next.tuning, &mut self.tuning);
@@ -521,38 +522,19 @@ impl State {
             )
     }
 
-    pub(super) fn workspace_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+    pub(super) fn step_repository(&mut self, forward: bool, tx: &mut Tx) -> bool {
         let Some(workspace) = &self.workspace else {
             return false;
         };
-        if !event.mods.cmd || event.mods.ctrl || event.mods.alt || event.mods.shift {
-            return false;
-        }
-        let character = match &event.key {
-            Key::Command(character) => Some(*character),
-            Key::Text(key) if key.len() == 1 => key.chars().next(),
-            _ => None,
-        };
-        if matches!(character, Some('o' | 'O')) {
-            self.pick_folder(tx);
-            return true;
-        }
         let count = workspace.entries.len();
-        if count == 0 {
+        let Some(last) = count.checked_sub(1) else {
             return false;
-        }
+        };
         let current = workspace.selected.unwrap_or(0);
-        let index = match character {
-            Some('[') => {
-                if current == 0 {
-                    count - 1
-                } else {
-                    current - 1
-                }
-            }
-            Some(']') => (current + 1) % count,
-            Some(number @ '1'..='9') => number as usize - '1' as usize,
-            _ => return false,
+        let index = if forward {
+            (current + 1) % count
+        } else {
+            current.checked_sub(1).unwrap_or(last)
         };
         self.select_repository(index, tx);
         true
