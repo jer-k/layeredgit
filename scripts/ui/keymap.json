@@ -1,0 +1,18 @@
+{
+  "events": [
+    {"t": 0.05, "type": "key", "name": "d", "cmd": true, "alt": true},
+    {"t": 0.15, "type": "key", "name": ",", "cmd": true},
+    {"t": 0.45, "type": "mark", "name": "settings"},
+    {"t": 0.55, "type": "tap", "key": "keymap-bind-next-file"},
+    {"t": 0.75, "type": "key", "name": "["},
+    {"t": 0.95, "type": "mark", "name": "conflict"},
+    {"t": 1.1, "type": "key", "name": "l", "cmd": true, "shift": true},
+    {"t": 1.4, "type": "mark", "name": "rebound"},
+    {"t": 1.55, "type": "key", "name": "Escape"},
+    {"t": 1.85, "type": "mark", "name": "before-navigation"},
+    {"t": 2, "type": "key", "name": "]"},
+    {"t": 2.3, "type": "mark", "name": "old-key"},
+    {"t": 2.45, "type": "key", "name": "l", "cmd": true, "shift": true},
+    {"t": 3, "type": "mark", "name": "new-key"}
+  ]
+}

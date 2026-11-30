@@ -4,6 +4,7 @@ mod files;
 mod panels;
 mod pulse;
 mod restore;
+pub(crate) mod settings;
 pub(crate) mod terminal;
 mod workspace;
 
@@ -15,7 +16,7 @@ mod tests;
 
 use std::{cell::Cell, collections::HashSet, ops::Range, rc::Rc, sync::Arc};
 
-use rune::{Key, KeyEvent, ScrollPos, Tx, Waker};
+use rune::{ScrollPos, Tx, Waker};
 
 use crate::{
     model::{Filter, Review, ReviewRows, RowKind, fresh::Replacement},
@@ -39,6 +40,7 @@ pub(crate) enum Status {
 pub(crate) struct State {
     /// The embedded app icon used in the toolbar and empty workspace.
     pub(crate) workspace: Option<Workspace>,
+    pub(crate) settings: settings::Settings,
     pub(crate) panels: panels::Panels,
     pub(crate) terminal: terminal::TerminalPane,
     pub(crate) review: Arc<Review>,
@@ -106,6 +108,7 @@ impl State {
         }
         Self {
             workspace: None,
+            settings: settings::Settings::default(),
             panels: panels::Panels::default(),
             terminal: terminal::TerminalPane::default(),
             review: Arc::new(review),
@@ -135,10 +138,6 @@ impl State {
             navigation: None,
             sidebar_reveal: None,
         }
-    }
-
-    pub(crate) fn can_refresh(&self) -> bool {
-        self.refresh.is_some()
     }
 
     pub(crate) fn force_reduced_motion(&mut self) {
@@ -466,18 +465,6 @@ impl State {
         }
     }
 
-    pub(crate) fn sidebar_key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if matches!(&event.key, Key::Text(name) if matches!(name.as_str(), "j" | "k" | "[" | "]" | "p" | "n" | "r"))
-        {
-            return self.key(event, tx);
-        }
-        let (handled, file) = self.sidebar.key(event, tx);
-        if let Some(file) = file {
-            self.jump_to_file(file, tx);
-        }
-        handled
-    }
-
     pub(crate) fn toggle_wrap(&mut self, tx: &mut Tx) {
         self.wrap = !self.wrap;
         tx.scroll_to_x("diff-scroll", 0.0);
@@ -488,43 +475,6 @@ impl State {
     fn reveal_sidebar(&mut self, tx: &mut Tx) {
         if let Some(file) = self.sidebar_reveal.take() {
             self.sidebar.reveal(file, tx);
-        }
-    }
-
-    pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if self.terminal_shortcut(event, tx) {
-            return true;
-        }
-        #[cfg(feature = "dev")]
-        if self.tuning.key(event, self.system_dark.get(), tx) {
-            return true;
-        }
-        if self.workspace_key(event, tx) {
-            return true;
-        }
-        if event.mods.cmd || event.mods.ctrl || event.mods.alt {
-            return false;
-        }
-        if self.workspace.as_ref().is_some_and(|workspace| {
-            workspace
-                .picker
-                .iter()
-                .any(rune_kit::ComboboxState::is_open)
-        }) {
-            return false;
-        }
-        match &event.key {
-            Key::Text(text) => match text.as_str() {
-                "j" => self.step_hunk(true, tx),
-                "k" => self.step_hunk(false, tx),
-                "]" => self.step_file(true, tx),
-                "[" => self.step_file(false, tx),
-                "p" => self.jump_to_pulse(PulseDirection::Above, tx),
-                "n" => self.jump_to_pulse(PulseDirection::Below, tx),
-                "r" => self.request_refresh(tx),
-                _ => false,
-            },
-            _ => false,
         }
     }
 

@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    fmt::Write as _,
     ops::{Range, RangeInclusive},
 };
 
@@ -10,9 +11,12 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use term::{Cell, CursorVisualStyle, RgbColor, Row, Size};
 
-use crate::state::{
-    State,
-    terminal::{CELL_HEIGHT, CELL_WIDTH, SCREEN_KEY},
+use crate::{
+    keymap::Action,
+    state::{
+        State,
+        terminal::{CELL_HEIGHT, CELL_WIDTH, SCREEN_KEY},
+    },
 };
 
 const FONT_SIZE: f32 = 12.0;
@@ -27,6 +31,13 @@ pub(super) fn toggle(state: &State, kit: &Kit) -> El {
     } else {
         "Hide terminal"
     };
+    let mut help = match state.shortcut_label(Action::ToggleTerminal) {
+        Some(shortcut) => format!("{action} ({shortcut})."),
+        None => format!("{action}."),
+    };
+    if let Some(shortcut) = state.shortcut_label(Action::OpenTerminal) {
+        let _ = write!(help, " Open or focus with {shortcut}.");
+    }
     Button::new("Terminal")
         .variant(if state.terminal.open {
             ButtonVariant::Neutral
@@ -38,7 +49,7 @@ pub(super) fn toggle(state: &State, kit: &Kit) -> El {
         .build(kit)
         .key("terminal-toggle")
         .label(action)
-        .help(format!("{action} (Ctrl+`). Open or focus with Cmd+T."))
+        .help(help)
 }
 
 pub(super) fn pane(state: &State, kit: &Kit, scale: f32) -> El {

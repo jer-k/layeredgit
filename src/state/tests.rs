@@ -458,7 +458,7 @@ fn reduced_motion_pulse_fades_in_place_and_goes_idle() {
 
 #[test]
 fn offscreen_pulse_jumps_to_the_closest_edit() {
-    use rune::{Env, Mods, Runtime, motion_gate::Run};
+    use rune::{Env, Key, KeyEvent, Mods, Runtime, motion_gate::Run};
 
     let (_directory, repository) = crate::source::tests::fixture();
     let settle = |runtime: &mut Runtime<State>, frames| {

@@ -13,7 +13,12 @@ use rune::{AppHandle, PointerPress, Waker, prefs::Prefs};
 use rune_kit::ComboboxState;
 
 use crate::{
-    cli::Launch, panels::Widths, preferences::Preferences, source::Repository, state::State,
+    cli::Launch,
+    keymap::Keymap,
+    panels::Widths,
+    preferences::{self, Preferences},
+    source::Repository,
+    state::State,
 };
 
 const STATUS_INTERVAL: Duration = Duration::from_secs(30);
@@ -190,6 +195,7 @@ pub(crate) struct Choice {
 pub(crate) enum Request {
     Launch(Launch),
     Save(Preferences),
+    SaveKeymap(Keymap),
     ResizePanels(Widths),
     Inspect(PathBuf),
     Choose(Choice),
@@ -227,6 +233,21 @@ pub(crate) fn route(
                     handle.update(move |state, _| state.workspace_error(error));
                 }
                 saved = settings;
+            }
+            Ok(Request::SaveKeymap(keymap)) => {
+                let error = preferences::save_keymap(&mut prefs, &keymap)
+                    .err()
+                    .map(|error| format!("Couldn’t save keyboard shortcuts: {error}"));
+                handle.update_if(move |state, _| {
+                    if *state.settings.keymap.borrow() == keymap
+                        && state.settings.save_error != error
+                    {
+                        state.settings.save_error = error;
+                        state.settings.page.is_some()
+                    } else {
+                        false
+                    }
+                });
             }
             Ok(Request::ResizePanels(widths)) => {
                 if let Err(error) = widths.save(&mut prefs) {

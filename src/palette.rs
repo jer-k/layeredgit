@@ -101,22 +101,28 @@ impl Tuning {
         panel::values(&self.knobs, dark)
     }
 
-    pub(crate) fn key(&mut self, event: &rune::KeyEvent, dark: bool, tx: &mut rune::Tx) -> bool {
-        if rune_knobs::key(&mut self.knobs, event) {
-            if self.knobs.open {
-                let (active, other) = if dark {
-                    (DARK_GROUP, LIGHT_GROUP)
-                } else {
-                    (LIGHT_GROUP, DARK_GROUP)
-                };
-                self.knobs.pick(active);
-                self.knobs.set_folded(PAGE, false);
-                self.knobs.set_folded(other, true);
-            }
-            tx.motion(self.knobs.slide());
-            return true;
+    pub(crate) fn toggle(&mut self, dark: bool, tx: &mut rune::Tx) {
+        self.knobs.toggle();
+        if self.knobs.open {
+            let (active, other) = if dark {
+                (DARK_GROUP, LIGHT_GROUP)
+            } else {
+                (LIGHT_GROUP, DARK_GROUP)
+            };
+            self.knobs.pick(active);
+            self.knobs.set_folded(PAGE, false);
+            self.knobs.set_folded(other, true);
         }
-        false
+        tx.motion(self.knobs.slide());
+    }
+
+    pub(crate) fn close(&mut self, tx: &mut rune::Tx) -> bool {
+        if !self.knobs.open {
+            return false;
+        }
+        self.knobs.close();
+        tx.motion(self.knobs.slide());
+        true
     }
 
     pub(crate) fn panel(&self, content: rune::El, dark: bool) -> rune::El {

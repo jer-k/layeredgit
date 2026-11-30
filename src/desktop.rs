@@ -9,7 +9,7 @@ use crate::{
     cli::{Launch, Options},
     frame::{self, FRAME_NAME},
     panels::{MIN_WINDOW_WIDTH, Widths},
-    preferences::migration,
+    preferences::{self, migration},
     repositories::{Request, Workspace},
     state::State,
     view,
@@ -52,17 +52,26 @@ pub(crate) fn run(options: Options) -> Result<(), String> {
         let widths = Rc::clone(&state.panels.preferred);
         let initial = prefs.as_ref().map_or_else(Widths::default, Widths::load);
         widths.set(initial);
+        let keymap = Rc::clone(&state.settings.keymap);
+        let initial_keymap = prefs
+            .as_ref()
+            .map_or_else(Default::default, preferences::load_keymap);
+        keymap.replace(initial_keymap.clone());
         let app = window(SIZE).init(move || state);
         rune::try_run_windows_with_args(RunOptions::default(), tooling, move |_| {
             [WindowSpec::from_app(FRAME_NAME, app)]
         })?;
-        if let Some(prefs) = &mut prefs
-            && widths.get() != initial
-        {
-            widths
-                .get()
-                .save(prefs)
-                .map_err(|error| error.to_string())?;
+        if let Some(prefs) = &mut prefs {
+            if widths.get() != initial {
+                widths
+                    .get()
+                    .save(prefs)
+                    .map_err(|error| error.to_string())?;
+            }
+            if *keymap.borrow() != initial_keymap {
+                preferences::save_keymap(prefs, &keymap.borrow())
+                    .map_err(|error| error.to_string())?;
+            }
         }
         return Ok(());
     }
@@ -98,16 +107,24 @@ fn run_desktop(launch: Launch, tooling: Vec<String>) -> Result<(), String> {
     }
     // Migration must finish before AppKit reads the frame and the worker loads
     // repository settings. The window and its event loop do not exist yet.
-    let prefs = thread::Builder::new()
+    let (prefs, keymap) = thread::Builder::new()
         .name("migrate-preferences".into())
-        .spawn(migration::run)
+        .spawn(|| {
+            let prefs = migration::run()?;
+            let keymap = preferences::load_keymap(&prefs);
+            Ok::<_, String>((prefs, keymap))
+        })
         .map_err(|error| format!("Couldn’t start preferences migration: {error}"))?
         .join()
         .map_err(|_| "Preferences migration thread failed".to_owned())??;
     let app = window(frame::size(FRAME_NAME, SIZE))
         .on_window(|window| frame::restore(window, FRAME_NAME))
         .keep_running()
-        .init(move || State::with_workspace(Workspace::live(send)));
+        .init(move || {
+            let state = State::with_workspace(Workspace::live(send));
+            state.settings.keymap.replace(keymap);
+            state
+        });
     let handle = app.handle();
     thread::Builder::new()
         .name("review-repositories".into())

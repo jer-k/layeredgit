@@ -7,6 +7,7 @@ use rune::{Cursor, El, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Kit, MenuItem, context_menu};
 
 use crate::{
+    keymap::Action,
     panels::{Panel, PanelRoom},
     repositories::{Entry, Workspace, row_key},
     state::State,
@@ -50,24 +51,20 @@ pub(super) fn sidebar(
             kit,
             State::toggle_repositories,
         ))
-        .child(square(
-            "add-repository",
-            "+",
-            "Add repository (⌘O)",
-            kit,
-            State::pick_folder,
-        ));
+        .child(
+            square(
+                "add-repository",
+                "+",
+                "Add repository",
+                kit,
+                State::pick_folder,
+            )
+            .help(state.shortcut_label(Action::AddRepository).map_or_else(
+                || "Add repository".to_owned(),
+                |shortcut| format!("Add repository ({shortcut})"),
+            )),
+        );
     let list = repository_list(workspace, kit);
-    let footer = col()
-        .key("repository-shortcuts")
-        .w_full()
-        .gap(5.0)
-        .px(12.0)
-        .py(12.0)
-        .border_sides([1.0, 0.0, 0.0, 0.0], color.border_muted)
-        .child(hint("⌘1–9", "Jump to repository", kit))
-        .child(hint("⌘[ / ⌘]", "Previous / next", kit))
-        .child(hint("⌘O", "Add repository", kit));
     let mut panel = col()
         .key("repository-sidebar")
         .role("navigation")
@@ -77,8 +74,7 @@ pub(super) fn sidebar(
         .fill(color.bg_base)
         .border_sides([0.0, 1.0, 0.0, 0.0], color.border_muted)
         .child(header)
-        .child(list)
-        .children((!compact).then_some(footer));
+        .child(list);
     if let Some((path, point)) = &workspace.menu {
         let path = path.clone();
         panel =
@@ -284,24 +280,6 @@ fn dirty(kit: &Kit) -> El {
         .key("repository-dirty")
         .role("img")
         .label("Uncommitted changes")
-}
-
-fn hint(keys: &'static str, caption: &'static str, kit: &Kit) -> El {
-    row()
-        .items_center()
-        .gap(7.0)
-        .child(
-            text(keys)
-                .font(kit.ty.text_xsmall_medium)
-                .color(kit.c.text_base)
-                .single_line(),
-        )
-        .child(
-            text(caption)
-                .font(kit.ty.text_xsmall)
-                .color(kit.c.text_muted)
-                .single_line(),
-        )
 }
 
 fn short_hint(entry: &Entry, entries: &[Entry]) -> Option<String> {

@@ -2,6 +2,7 @@ use rune::{Cursor, El, Live, Transition, el, row, text};
 use rune_kit::Kit;
 
 use crate::{
+    keymap::Action,
     palette::Palette,
     state::{PulseDirection, State},
 };
@@ -38,24 +39,34 @@ pub(super) fn hint(state: &State, kit: &Kit, palette: Palette) -> Option<El> {
                 ]
                 .into_iter()
                 .filter(|&(_, count)| count > 0)
-                .map(|(direction, count)| jump_button(count, direction, kit, palette)),
+                .map(|(direction, count)| jump_button(state, count, direction, kit, palette)),
             ),
     )
 }
 
-fn jump_button(count: usize, direction: PulseDirection, kit: &Kit, palette: Palette) -> El {
+fn jump_button(
+    state: &State,
+    count: usize,
+    direction: PulseDirection,
+    kit: &Kit,
+    palette: Palette,
+) -> El {
     let (key, position, arrow, shortcut) = match direction {
-        PulseDirection::Above => ("above", "above", "↑", "p"),
-        PulseDirection::Below => ("below", "below", "↓", "n"),
+        PulseDirection::Above => ("above", "above", "↑", Action::PreviousEdit),
+        PulseDirection::Below => ("below", "below", "↓", Action::NextEdit),
     };
     let label = format!("{} changed {position}", lines(count));
+    let help = format!("Jump to nearest change {position}");
+    let help = state
+        .shortcut_label(shortcut)
+        .map_or_else(|| help.clone(), |shortcut| format!("{help} ({shortcut})"));
     row()
         .key(key)
         .role("button")
         .label(format!("{label}. Jump to nearest change"))
         .focusable(true)
         .cursor(Cursor::Pointer)
-        .help(format!("Jump to nearest change {position} ({shortcut})"))
+        .help(help)
         .on_press_tx(move |state: &mut State, tx| {
             state.jump_to_pulse(direction, tx);
         })
