@@ -15,7 +15,6 @@ use crate::{
     model::Filter,
     palette::Palette,
     panels::{Panel, PanelRoom},
-    repositories::Side,
     state::{State, Status},
 };
 
@@ -45,8 +44,15 @@ pub(crate) fn review_mark(size: f32) -> El {
         .pixels(review_mark_image().pixels())
 }
 
-pub(super) fn toolbar(state: &State, kit: &Kit, insets: ChromeInsets, layer: &mut Vec<El>) -> El {
+pub(super) fn toolbar(
+    state: &State,
+    kit: &Kit,
+    insets: ChromeInsets,
+    width: f32,
+    layer: &mut Vec<El>,
+) -> El {
     let c = &kit.c;
+    let gap = if width < 1100.0 { 12.0 } else { 20.0 };
     let name = state.workspace.as_ref().map_or(APP_NAME, |workspace| {
         workspace
             .active()
@@ -79,7 +85,7 @@ pub(super) fn toolbar(state: &State, kit: &Kit, insets: ChromeInsets, layer: &mu
         .pl(insets.leading + 24.0)
         .pr(insets.trailing + 24.0)
         .items_center()
-        .gap(20.0)
+        .gap(gap)
         .fill(c.bg_base)
         .window_drag()
         .border_sides([0.0, 0.0, 1.0, 0.0], c.border_muted)
@@ -89,15 +95,6 @@ pub(super) fn toolbar(state: &State, kit: &Kit, insets: ChromeInsets, layer: &mu
             .child(el().grow(1.0).h_full().window_drag())
             .child(super::settings::trigger(state, kit))
     } else {
-        let branches = row()
-            .key("comparison")
-            .items_center()
-            .gap(9.0)
-            .shrink()
-            .min_w(0.0)
-            .child(super::revisions::render(state, Side::Base, kit, layer))
-            .child(text("→").font(kit.ty.ui).color(c.text_muted))
-            .child(super::revisions::render(state, Side::Head, kit, layer));
         let checking = state
             .workspace
             .as_ref()
@@ -106,18 +103,14 @@ pub(super) fn toolbar(state: &State, kit: &Kit, insets: ChromeInsets, layer: &mu
         let ready = matches!(state.status, Status::Ready { .. });
         toolbar
             .child(el().size(1.0, 24.0).fill(c.border_muted))
-            .child(branches)
+            .child(super::revisions::comparison(state, kit, width, layer))
             .children((ready && !state.has_worktree).then(|| {
-                text(format!(
-                    "{} — not checked out, committed changes only",
-                    state.active_label(Side::Head)
-                ))
-                .key("committed-only-note")
-                .font(kit.ty.text_xsmall)
-                .color(c.text_muted)
-                .shrink()
-                .min_w(0.0)
-                .truncate_middle()
+                text("Committed only")
+                    .key("committed-only-note")
+                    .font(kit.ty.text_xsmall)
+                    .color(c.text_muted)
+                    .single_line()
+                    .help("HEAD isn’t checked out. Committed changes only.")
             }))
             .children(checking.then(|| {
                 text("Checking revision…")

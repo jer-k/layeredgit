@@ -7,7 +7,7 @@ use std::{
 };
 
 use repo::Branch;
-use rune::{FileDialogOptions, PointerPress, Tx};
+use rune::{Drag, FileDialogOptions, Phase, PointerPress, Tx};
 use rune_kit::ComboboxState;
 
 use crate::{
@@ -284,6 +284,7 @@ impl State {
         for picker in &mut workspace.picker {
             picker.close();
         }
+        workspace.picker_drag = None;
         workspace.observed_picker = None;
         let previous = std::mem::replace(&mut workspace.selected, index);
         let request = index
@@ -375,6 +376,63 @@ impl State {
         match side {
             Side::Base => base,
             Side::Head => head,
+        }
+    }
+
+    pub(crate) fn set_picker_width(&mut self, side: Side, width: Option<f32>, tx: &mut Tx) {
+        if let Some(workspace) = &mut self.workspace {
+            workspace.picker_widths[side.index()] = width;
+        }
+        tx.instant();
+    }
+
+    pub(crate) fn drag_picker(
+        &mut self,
+        side: Side,
+        preferred_width: f32,
+        clamp: impl Fn(f32) -> f32,
+        drag: &mut Drag,
+        tx: &mut Tx,
+    ) {
+        let Some(workspace) = &mut self.workspace else {
+            return;
+        };
+        match drag.phase {
+            Phase::Down => {
+                drag.data = preferred_width;
+                workspace.picker_drag = Some((side, preferred_width));
+                tx.live_only();
+            }
+            Phase::Move => {
+                let Some((_, width)) = workspace
+                    .picker_drag
+                    .as_mut()
+                    .filter(|(active, _)| *active == side)
+                else {
+                    tx.live_only();
+                    return;
+                };
+                let next = clamp(drag.data + drag.dx);
+                if (next - *width).abs() >= 0.5 {
+                    *width = next;
+                    tx.instant();
+                } else {
+                    tx.live_only();
+                }
+            }
+            Phase::Up => {
+                if let Some((_, width)) =
+                    workspace.picker_drag.filter(|(active, _)| *active == side)
+                {
+                    workspace.picker_drag = None;
+                    if !drag.cancelled() && (width - drag.data).abs() >= 0.5 {
+                        workspace.picker_widths[side.index()] = Some(width);
+                    }
+                    tx.instant();
+                } else {
+                    tx.live_only();
+                }
+            }
         }
     }
 

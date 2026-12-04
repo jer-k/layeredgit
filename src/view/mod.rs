@@ -73,7 +73,7 @@ pub(crate) fn review(state: &State, cx: &mut Cx<State>) -> El {
     };
     #[cfg(feature = "dev")]
     let content = state.tuning.panel(content, kit.dark);
-    let toolbar = chrome::toolbar(state, &kit, cx.chrome_insets(), &mut layer);
+    let toolbar = chrome::toolbar(state, &kit, cx.chrome_insets(), width, &mut layer);
     let body = if let Some(workspace) = &state.workspace {
         let content = col()
             .grow(1.0)
