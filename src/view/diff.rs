@@ -1,3 +1,5 @@
+mod overlays;
+
 use std::{borrow::Cow, ops::Range, rc::Rc};
 
 use diff_stack::ThreeWayChange;
@@ -6,7 +8,7 @@ use rune::{
     Color, Cursor, El, GrowthSpec, Live, MotionIntent, ScrollSpec, Shadow, Spring, TextStyle,
     Transition, Tx, col, el, icon, memo, region_with, rich, row, text,
 };
-use rune_kit::{CopyButton, Kit, syntax::SyntaxTheme};
+use rune_kit::{CopyButton, Kit, ScrollBar, ScrollBarStyle, syntax::SyntaxTheme};
 
 use crate::{
     model::{Counts, FileBody, FileDiff, Filter, Line, RowKind},
@@ -23,13 +25,14 @@ const MARKER_WIDTH: f32 = 35.0;
 const CODE_SIZE: f32 = 12.0;
 const CODE_PADDING: f32 = 19.0;
 
-pub(super) fn pane(
-    state: &State,
-    kit: &Kit,
-    palette: Palette,
-    viewport_width: f32,
-    scale: f32,
-) -> El {
+pub(super) fn pane(state: &State, kit: &Kit, palette: Palette, pane_width: f32, scale: f32) -> El {
+    let bar = ScrollBarStyle::from_kit(kit)
+        .gutter()
+        .min_thumb(40.0)
+        .thumb(kit.c.text_faint)
+        .thumb_hover(kit.c.icon_muted);
+    let gutter = bar.strip();
+    let viewport_width = (pane_width - gutter).max(0.0);
     // Keep the width stable while the virtual window moves through shorter rows.
     #[allow(
         clippy::cast_precision_loss,
@@ -97,29 +100,29 @@ pub(super) fn pane(
     };
     let scroll = state.selection.pane(scroll, code_inset(palette.edge_width));
     let scroll = scroll.child(list);
-    let mut pane = col().key("diff").grow(1.0).min_h(0.0).child(scroll);
-    // A file header can be far outside the virtual window while its file is still in view.
-    if let Some(index) = state.sticky_file
-        && let Some(file) = state.review.files.get(index)
-    {
-        pane = pane.child(memo(
-            format!("sticky-header/{index}"),
-            (
-                state.review_version,
-                state.filter,
-                kit.dark,
-                show_counts,
-                state.feedback.revision,
-            ),
-            || {
-                file_header(index, file, state, false, true, show_counts, kit)
-                    .absolute(0.0, 0.0)
-                    .w_full()
-            },
-        ));
+    // Reserve the tracks inside Rune's wrapper, outside the clipped viewport. On long
+    // diffs the thumb can stay near the top even after the sticky header appears.
+    let vertical = bar.track_offset(HEADER_HEIGHT, 0.0);
+    let scroll = if horizontal {
+        scroll
+            .scroll_bars_xy_styled(vertical, bar.horizontal())
+            .pb(gutter)
+    } else {
+        scroll.scroll_bar_styled(vertical)
     }
-    pane.children(super::pulse::hint(state, kit, palette))
-        .children(state.find.open.then(|| super::find::bar(state, kit)))
+    .pr(gutter);
+    let overlays = overlays::build(state, kit, palette, viewport_width, show_counts).pin(
+        Some(0.0),
+        Some(0.0),
+        Some(gutter),
+        Some(if horizontal { gutter } else { 0.0 }),
+    );
+    col()
+        .key("diff")
+        .grow(1.0)
+        .min_h(0.0)
+        .child(scroll)
+        .child(overlays)
 }
 
 fn diff_list(

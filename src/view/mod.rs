@@ -51,7 +51,7 @@ pub(crate) fn review(state: &State, cx: &mut Cx<State>) -> El {
         Status::Ready { refresh_error } => {
             let diff_width = if cfg!(feature = "dev") {
                 // The palette tuner can dock next to the diff in dev builds.
-                cx.layout_with("diff-scroll", |rect| rect[2]).unwrap_or(0.0)
+                cx.layout_with("diff", |rect| rect[2]).unwrap_or(0.0)
             } else {
                 let repo_width = collapsed.map_or(0.0, |collapsed| {
                     state
