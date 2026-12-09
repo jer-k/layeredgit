@@ -162,7 +162,7 @@ fn square(
                 })
                 .color(kit.c.text_base),
         )
-        .on_press_tx(action)
+        .on_press(action)
 }
 
 fn entry_row(workspace: &Workspace, entry: &Entry, index: usize, kit: &Kit) -> El {
@@ -190,9 +190,9 @@ fn entry_row(workspace: &Workspace, entry: &Entry, index: usize, kit: &Kit) -> E
         .h(if workspace.collapsed { 43.0 } else { ROW })
         .items_center()
         .padding(4.0)
-        .on_press_tx({
+        .on_press({
             let path = path.clone();
-            move |state: &mut State, tx| state.select_repository_path(&path, tx)
+            move |state: &mut State, tx: &mut Tx| state.select_repository_path(&path, tx)
         })
         .on_secondary_press(move |state: &mut State, point, _| {
             state.edit_menu(path.clone(), point);

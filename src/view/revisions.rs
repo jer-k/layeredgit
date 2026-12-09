@@ -3,7 +3,7 @@ use std::{
     path::Path,
 };
 
-use rune::{Cursor, El, el, icon, row, text};
+use rune::{Cursor, El, Tx, el, icon, row, text};
 use rune_kit::{Combobox, ComboboxOption, Kit};
 
 use crate::{
@@ -196,7 +196,9 @@ fn resize_handle(key: &'static str, side: Side, width: f32, max_width: f32, kit:
             );
         })
         .on_drag(move |state: &mut State, drag, tx| state.drag_picker(side, width, clamp, drag, tx))
-        .on_double_press_tx(move |state: &mut State, tx| state.set_picker_width(side, None, tx))
+        .on_double_press(move |state: &mut State, tx: &mut Tx| {
+            state.set_picker_width(side, None, tx);
+        })
         .child(
             el().size(2.0, 13.0)
                 .radius(1.0)

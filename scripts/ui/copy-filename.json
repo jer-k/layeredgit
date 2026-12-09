@@ -1,0 +1,11 @@
+{
+  "events": [
+    {"t": 0.1, "type": "mark", "name": "before-copy"},
+    {"t": 0.3, "type": "tap", "key": "copy-path/4"},
+    {"t": 0.43, "type": "mark", "name": "check-animating"},
+    {"t": 0.7, "type": "mark", "name": "copied"},
+    {"t": 0.8, "type": "move", "x": 850, "y": 540},
+    {"t": 1.96, "type": "mark", "name": "toast-fading"},
+    {"t": 2.4, "type": "mark", "name": "idle"}
+  ]
+}

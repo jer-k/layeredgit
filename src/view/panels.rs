@@ -1,6 +1,6 @@
 //! A keyboard-accessible resize target inset into each panel's trailing edge.
 
-use rune::{Cursor, El, Transition, el};
+use rune::{Cursor, El, Transition, Tx, el};
 use rune_kit::Kit;
 
 use crate::{
@@ -49,7 +49,7 @@ pub(super) fn handle(panel: Panel, room: PanelRoom, state: &State, kit: &Kit) ->
             }
         })
         .on_drag(move |state: &mut State, drag, tx| state.drag_panel(panel, room, drag, tx))
-        .on_double_press_tx(move |state: &mut State, tx| {
+        .on_double_press(move |state: &mut State, tx: &mut Tx| {
             state.resize_panel(panel, panel.default_width(), tx);
         })
         .child(line().group_opacity(0.0, 1.0))

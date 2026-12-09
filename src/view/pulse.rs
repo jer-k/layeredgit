@@ -1,4 +1,4 @@
-use rune::{Cursor, El, Live, Transition, el, row, text};
+use rune::{Cursor, El, Live, Transition, Tx, el, row, text};
 use rune_kit::Kit;
 
 use crate::{
@@ -67,7 +67,7 @@ fn jump_button(
         .focusable(true)
         .cursor(Cursor::Pointer)
         .help(help)
-        .on_press_tx(move |state: &mut State, tx| {
+        .on_press(move |state: &mut State, tx: &mut Tx| {
             state.jump_to_pulse(direction, tx);
         })
         .px(10.0)

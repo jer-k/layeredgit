@@ -18,7 +18,7 @@ Keep these boundaries. Pure crates stay pure so they can be tested without a rep
 ## Rune
 
 Rune is pre-release and pinned to one git rev in the root `Cargo.toml`; its source is in
-`~/.cargo/git/checkouts/rune-*/10a3958/`. Read `crates/rune/README.md` and `crates/rune-kit/README.md`
+`~/.cargo/git/checkouts/rune-*/6365b81/`. Read `crates/rune/README.md` and `crates/rune-kit/README.md`
 there before UI work, and use the source as the API reference. `rune_kit::diff` (DiffView) is a
 two-sided diff viewer; ours is three-way so we build our own view, but borrow its look, its
 virtualised rows and its use of `rune_kit::syntax`.

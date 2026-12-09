@@ -45,7 +45,7 @@ pub(super) fn toggle(state: &State, kit: &Kit) -> El {
             ButtonVariant::Ghost
         })
         .control_size(ControlSize::Small)
-        .on_press_tx(State::toggle_terminal)
+        .on_press(State::toggle_terminal)
         .build(kit)
         .key("terminal-toggle")
         .label(action)
@@ -197,7 +197,7 @@ fn header(state: &State, kit: &Kit) -> El {
             Button::new("Open in Rex")
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
-                .on_press_tx(State::open_terminal_in_rex)
+                .on_press(State::open_terminal_in_rex)
                 .build(kit)
                 .key("terminal-open-in-rex")
         }))
@@ -206,7 +206,7 @@ fn header(state: &State, kit: &Kit) -> El {
                 .variant(IconButtonVariant::GhostMuted)
                 .control_size(ControlSize::Small)
                 .label("Hide terminal")
-                .on_press_tx(State::hide_terminal)
+                .on_press(State::hide_terminal)
                 .build(kit)
                 .key("terminal-hide"),
         )

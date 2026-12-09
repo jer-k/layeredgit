@@ -1,6 +1,8 @@
 //! Review interactions and the current virtual list projection.
 
+mod feedback;
 mod files;
+pub(crate) mod find;
 mod panels;
 mod pulse;
 mod restore;
@@ -49,6 +51,8 @@ pub(crate) struct State {
     previous_live_filter: Filter,
     pub(crate) scroll_position: Rc<Cell<ScrollPos>>,
     pub(crate) selection: DiffSelection,
+    pub(crate) find: find::Find,
+    pub(crate) feedback: feedback::Feedback,
     refresh: Option<Refresh>,
     demo_reload: Option<Replacement>,
     pub(crate) headless_reduced_motion: bool,
@@ -117,6 +121,8 @@ impl State {
             previous_live_filter: Filter::All,
             scroll_position: Rc::default(),
             selection: DiffSelection::default(),
+            find: find::Find::default(),
+            feedback: feedback::Feedback::default(),
             refresh,
             demo_reload: None,
             headless_reduced_motion: false,
@@ -154,6 +160,7 @@ impl State {
     }
 
     pub(crate) fn setup(&mut self, waker: Waker) {
+        self.find.job.set_waker(Arc::clone(&waker));
         if let Some(workspace) = &mut self.workspace {
             workspace.waker = Some(Arc::clone(&waker));
         }
@@ -187,6 +194,7 @@ impl State {
     }
 
     pub(crate) fn poll(&mut self, now: f64, tx: &mut Tx) -> bool {
+        let feedback_changed = self.feedback.poll(now, tx);
         let terminal_changed = self.poll_terminal(tx);
         self.reveal_sidebar(tx);
         self.inspect_open_picker();
@@ -228,7 +236,8 @@ impl State {
             Some(Err(error)) => self.show_error(error.to_string()),
             None => false,
         };
-        pulse_ended || reloaded || updated_summary || terminal_changed
+        let found = self.poll_find(tx);
+        pulse_ended || reloaded || updated_summary || terminal_changed || found || feedback_changed
     }
 
     fn set_worktree(&mut self, enabled: bool) {
@@ -255,6 +264,7 @@ impl State {
         self.status = ready();
         self.title(tx);
         self.review_version = self.review_version.wrapping_add(1);
+        self.refresh_find();
         self.sidebar.rebuild(&self.review, self.filter);
         if !loaded {
             self.rebuild_rows(tx);
@@ -356,6 +366,7 @@ impl State {
             .and_then(|file| self.filter_anchor(&rows, file));
         self.pulse.clear();
         self.filter = filter;
+        self.refresh_find();
         self.sidebar.rebuild(&self.review, filter);
         self.set_rows(rows);
         tx.animated();

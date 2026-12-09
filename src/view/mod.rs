@@ -2,6 +2,7 @@
 
 mod chrome;
 mod diff;
+mod find;
 mod panels;
 mod pulse;
 mod repositories;
@@ -9,6 +10,8 @@ mod revisions;
 mod settings;
 mod terminal;
 mod theme;
+
+pub(crate) use diff::code_inset;
 
 use rune::{Cx, El, col, row, text};
 use rune_kit::{Button, ButtonVariant, Kit};
@@ -48,7 +51,7 @@ pub(crate) fn review(state: &State, cx: &mut Cx<State>) -> El {
         Status::Ready { refresh_error } => {
             let diff_width = if cfg!(feature = "dev") {
                 // The palette tuner can dock next to the diff in dev builds.
-                cx.layout_with("diff-scroll", |rect| rect[2]).unwrap_or(0.0)
+                cx.layout_with("diff", |rect| rect[2]).unwrap_or(0.0)
             } else {
                 let repo_width = collapsed.map_or(0.0, |collapsed| {
                     state
@@ -121,6 +124,7 @@ pub(crate) fn review(state: &State, cx: &mut Cx<State>) -> El {
                 .open
                 .then(|| terminal::pane(state, &kit, cx.env().scale)),
         );
+    layer.push(state.feedback.toast.view(&kit));
     if let Some(page) = &state.settings.page {
         layer.push(settings::page(state, page, &kit, cx.chrome_insets()));
     }
@@ -174,7 +178,7 @@ fn empty(state: &State, kit: &Kit) -> El {
             })
             .variant(ButtonVariant::Contrast)
             .disabled(pending)
-            .on_press_tx(State::pick_folder)
+            .on_press(State::pick_folder)
             .build(kit)
             .key("empty-add-repository"),
         )
@@ -212,7 +216,9 @@ fn workspace(
             crate::model::Filter::Committed => "No committed changes",
             crate::model::Filter::Uncommitted => "No uncommitted changes",
         };
-        pane.child(notice(message, None, kit))
+        pane.child(
+            notice(message, None, kit).children(state.find.open.then(|| find::bar(state, kit))),
+        )
     } else {
         pane.child(chrome::legend(
             state,

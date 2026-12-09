@@ -280,6 +280,8 @@ impl State {
             refresh.suspend();
         }
         self.pulse.clear();
+        self.find.dismiss();
+        self.feedback = super::feedback::Feedback::default();
         workspace.menu = None;
         for picker in &mut workspace.picker {
             picker.close();
@@ -316,6 +318,9 @@ impl State {
         next.panels.cancel_drag();
         #[cfg(feature = "dev")]
         std::mem::swap(&mut next.tuning, &mut self.tuning);
+        if let Some(waker) = &workspace.waker {
+            next.find.job.set_waker(Arc::clone(waker));
+        }
         if let Some(refresh) = &mut next.refresh {
             if let Some(waker) = &workspace.waker {
                 refresh.setup(Arc::clone(waker));

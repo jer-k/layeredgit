@@ -155,6 +155,9 @@ actions! {
     NextEdit, "next-edit", "Next new edit", Review, Review, Some(plain('n'));
     ToggleFile, "toggle-file", "Collapse or expand current diff", Review, Review, None;
     ToggleWrap, "toggle-wrap", "Toggle line wrapping", Review, Review, None;
+    Find, "find", "Find in changes", Review, Review, Some(primary('f'));
+    NextMatch, "next-match", "Next find match", Review, Review, Some(primary('g'));
+    PreviousMatch, "previous-match", "Previous find match", Review, Review, Some(primary_with('g', ChordMod::Shift));
     SelectFileDiff, "select-file-diff", "Select all lines in file diff", Review, Diff, Some(primary('a'));
     CopyDiff, "copy-diff", "Copy diff selection", Review, Diff, Some(primary('c'));
     ClearSelection, "clear-selection", "Clear diff selection", Review, Diff, Some(Chord::new(ChordKey::Escape));

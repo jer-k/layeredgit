@@ -5,7 +5,8 @@ use std::{
 };
 
 use rune::{
-    ChromeInsets, Color, Cursor, El, Image, ImageCache, MotionIntent, TextStyle, col, el, row, text,
+    ChromeInsets, Color, Cursor, El, Image, ImageCache, MotionIntent, TextStyle, Tx, col, el, row,
+    text,
 };
 use rune_kit::{FileNode, Kit, Tree, TreeItem, TreeStyle};
 
@@ -165,7 +166,7 @@ fn filters(current: Filter, kit: &Kit) -> El {
                         .font(kit.ty.text_xsmall_medium)
                         .color(if selected { c.text_base } else { c.text_muted }),
                 )
-                .on_press_tx(move |state: &mut State, tx| state.set_filter(filter, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| state.set_filter(filter, tx))
         }))
 }
 
@@ -286,7 +287,7 @@ fn wrap_toggle(wrap: bool, kit: &Kit) -> El {
                 .color(if wrap { kit.c.info.fg } else { kit.c.text_base })
                 .single_line(),
         )
-        .on_press_tx(State::toggle_wrap)
+        .on_press(State::toggle_wrap)
 }
 
 pub(super) fn sidebar(state: &State, kit: &Kit, palette: Palette, room: PanelRoom) -> El {
@@ -306,6 +307,7 @@ pub(super) fn sidebar(state: &State, kit: &Kit, palette: Palette, room: PanelRoo
     let list = Tree::new(State::sidebar, State::sidebar_mut, FileNode::label)
         .name("Changed files")
         .style(style)
+        .scroll_bar(true)
         .row(move |node, row| {
             let item = TreeItem::file(node, row);
             let Some(badge) = &node.data else { return item };
@@ -325,6 +327,7 @@ pub(super) fn sidebar(state: &State, kit: &Kit, palette: Palette, room: PanelRoo
             item.trailing(
                 el().size(22.0, 21.0)
                     .key("file-badge")
+                    .mr(6.0)
                     .center()
                     .radius(row_kit.radius.sm)
                     .fill(surface)

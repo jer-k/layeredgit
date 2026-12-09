@@ -142,7 +142,7 @@ impl DiffSelection {
     /// Keeps decorative diff rows and the gutter outside the selection gesture.
     pub(crate) fn background(el: El) -> El {
         el.cursor(Cursor::Default)
-            .on_background_press_tx(|state: &mut State, tx| {
+            .on_background_press(|state: &mut State, tx: &mut Tx| {
                 state.selection.clear();
                 tx.live_only();
             })
@@ -408,15 +408,20 @@ impl State {
 
 /// Copies text from the diff, with a clipboard trace for headless scripts.
 pub(crate) fn write_copy(content: String, tx: &mut Tx) {
+    trace_copy(&content, tx);
+    tx.copy(content);
+}
+
+/// Records the clipboard payload for headless scripts that enable tracing.
+pub(crate) fn trace_copy(content: &str, tx: &mut Tx) {
     // Headless scripts can't read the system clipboard. Trace the exact write they request.
     if cfg!(debug_assertions)
         && tx.tracing()
         && rune::tooling::headless_run().is_some()
-        && let Ok(json) = serde_json::to_string(&content)
+        && let Ok(json) = serde_json::to_string(content)
     {
         tx.trace_event(format_args!("diff-copy {json}"));
     }
-    tx.copy(content);
 }
 
 fn edge_delta(at: f32, start: f32, end: f32) -> f32 {
