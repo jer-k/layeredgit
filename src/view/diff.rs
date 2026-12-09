@@ -3,16 +3,16 @@ use std::{borrow::Cow, ops::Range, rc::Rc};
 use diff_stack::ThreeWayChange;
 
 use rune::{
-    Color, Cursor, El, GrowthSpec, Live, MotionIntent, ScrollSpec, Shadow, TextStyle, Transition,
-    col, el, icon, memo, region_with, rich, row, text,
+    Color, Cursor, El, GrowthSpec, Live, MotionIntent, ScrollSpec, Shadow, Spring, TextStyle,
+    Transition, Tx, col, el, icon, memo, region_with, rich, row, text,
 };
-use rune_kit::{IconButton, IconButtonVariant, Kit, syntax::SyntaxTheme};
+use rune_kit::{CopyButton, Kit, syntax::SyntaxTheme};
 
 use crate::{
     model::{Counts, FileBody, FileDiff, Filter, Line, RowKind},
     palette::Palette,
-    selection::{CodeStyle, DiffSelection, SCROLL_KEY, write_copy},
-    state::{HEADER_HEIGHT, State},
+    selection::{CodeStyle, DiffSelection, SCROLL_KEY, trace_copy},
+    state::{HEADER_HEIGHT, State, find::ACTIVE_HIGHLIGHT},
 };
 
 use super::theme::{Provenance, accent_surface, dot, tint};
@@ -55,6 +55,8 @@ pub(super) fn pane(
             show_counts,
             state.pulse.files().next().is_some(),
             scale.to_bits(),
+            (state.find.version, state.find.current),
+            state.feedback.revision,
         ),
         || {
             diff_list(
@@ -88,6 +90,11 @@ pub(super) fn pane(
     } else {
         scroll
     };
+    let scroll = if state.find.open {
+        scroll.scroll_margin(HEADER_HEIGHT + 12.0)
+    } else {
+        scroll
+    };
     let scroll = state.selection.pane(scroll, code_inset(palette.edge_width));
     let scroll = scroll.child(list);
     let mut pane = col().key("diff").grow(1.0).min_h(0.0).child(scroll);
@@ -97,15 +104,22 @@ pub(super) fn pane(
     {
         pane = pane.child(memo(
             format!("sticky-header/{index}"),
-            (state.review_version, state.filter, kit.dark, show_counts),
+            (
+                state.review_version,
+                state.filter,
+                kit.dark,
+                show_counts,
+                state.feedback.revision,
+            ),
             || {
-                file_header(index, file, state.filter, false, true, show_counts, kit)
+                file_header(index, file, state, false, true, show_counts, kit)
                     .absolute(0.0, 0.0)
                     .w_full()
             },
         ));
     }
     pane.children(super::pulse::hint(state, kit, palette))
+        .children(state.find.open.then(|| super::find::bar(state, kit)))
 }
 
 fn diff_list(
@@ -142,7 +156,7 @@ fn diff_list(
         .on_visible_rows(State::show_rows)
 }
 
-fn code_inset(edge_width: f32) -> f32 {
+pub(crate) fn code_inset(edge_width: f32) -> f32 {
     edge_width + NUMBER_WIDTH * 2.0 + MARKER_WIDTH
 }
 
@@ -212,6 +226,12 @@ impl DiffLook {
                         .pulse
                         .contains(filter, entry.file, line.worktree)
                         .then(|| state.pulse.opacity());
+                    let highlights = state.find.results.line((entry.file, *number)).map(|range| {
+                        (
+                            state.find.version,
+                            state.find.current.filter(|i| range.contains(i)),
+                        )
+                    });
                     memo(
                         &entry.key,
                         (
@@ -219,6 +239,7 @@ impl DiffLook {
                             self.horizontal.is_some(),
                             pulse.is_some(),
                             self.scale.to_bits(),
+                            highlights,
                         ),
                         || self.code_line(state, (entry.file, *number), line, change, pulse),
                     )
@@ -229,27 +250,36 @@ impl DiffLook {
             kind => {
                 // The horizontal viewport changes during a drag. Update the
                 // sticky box's width without rebuilding its text and controls.
-                let row = memo(&entry.key, (version, self.show_counts), || match kind {
-                    RowKind::Header => file_header(
-                        entry.file,
-                        file,
-                        filter,
-                        collapsed,
-                        false,
-                        self.show_counts,
-                        &self.kit,
-                    ),
-                    RowKind::Hunk { label, .. } => {
-                        DiffSelection::background(self.hunk(label, filter))
-                    }
-                    RowKind::Fold { range, count } => self.fold(entry.file, range.clone(), *count),
-                    RowKind::Newline(version) => DiffSelection::background(self.newline(version)),
-                    RowKind::Placeholder(message) => {
-                        DiffSelection::background(self.placeholder(message))
-                    }
-                    RowKind::Space => DiffSelection::background(self.space(collapsed)),
-                    RowKind::Line(_) => el().h(LINE_HEIGHT),
-                });
+                let feedback = matches!(kind, RowKind::Header).then_some(state.feedback.revision);
+                let row = memo(
+                    &entry.key,
+                    (version, self.show_counts, feedback),
+                    || match kind {
+                        RowKind::Header => file_header(
+                            entry.file,
+                            file,
+                            state,
+                            collapsed,
+                            false,
+                            self.show_counts,
+                            &self.kit,
+                        ),
+                        RowKind::Hunk { label, .. } => {
+                            DiffSelection::background(self.hunk(label, filter))
+                        }
+                        RowKind::Fold { range, count } => {
+                            self.fold(entry.file, range.clone(), *count)
+                        }
+                        RowKind::Newline(version) => {
+                            DiffSelection::background(self.newline(version))
+                        }
+                        RowKind::Placeholder(message) => {
+                            DiffSelection::background(self.placeholder(message))
+                        }
+                        RowKind::Space => DiffSelection::background(self.space(collapsed)),
+                        RowKind::Line(_) => el().h(LINE_HEIGHT),
+                    },
+                );
                 if let Some(width) = self.horizontal {
                     row.w(width).sticky_left(0.0)
                 } else {
@@ -375,6 +405,20 @@ impl DiffLook {
         } else {
             code
         };
+        let code = if let Some(indices) = state.find.results.line(id) {
+            code.text_highlights(indices.filter_map(|index| {
+                let hit = state.find.results.ordered.get(index)?;
+                let current = state.find.current == Some(index);
+                let highlight = self.kit.find_highlight(hit.bytes.clone(), current);
+                Some(if current {
+                    highlight.key(ACTIVE_HIGHLIGHT)
+                } else {
+                    highlight
+                })
+            }))
+        } else {
+            code
+        };
         let style = CodeStyle {
             font: self.code,
             scale: self.scale,
@@ -479,7 +523,7 @@ impl DiffLook {
                     .font(kit.ty.text_xsmall_medium)
                     .color(kit.c.info.fg),
             )
-            .on_press_tx(move |state: &mut State, tx| state.expand(file, range.clone(), tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| state.expand(file, range.clone(), tx))
     }
 
     fn newline(&self, version: &str) -> El {
@@ -538,13 +582,14 @@ impl DiffLook {
 fn file_header(
     index: usize,
     file: &FileDiff,
-    filter: Filter,
+    state: &State,
     collapsed: bool,
     sticky: bool,
     show_counts: bool,
     kit: &Kit,
 ) -> El {
     let c = &kit.c;
+    let filter = state.filter;
     let path = file.path_label(filter);
     let chevron = if collapsed {
         kit.glyph.caret_right
@@ -560,7 +605,11 @@ fn file_header(
         [r, r, 0.0, 0.0]
     };
     let toggle = row()
-        .key("toggle")
+        .key(if sticky {
+            format!("sticky-file-toggle/{index}")
+        } else {
+            format!("file-toggle/{index}")
+        })
         .role("button")
         .label(if collapsed {
             format!("Expand {path}")
@@ -593,18 +642,7 @@ fn file_header(
                 .truncate_middle()
                 .help_when_truncated(path),
         )
-        .on_press_tx(move |state: &mut State, tx| state.toggle_file(index, tx));
-    let copy_path = file.display_path(filter).to_string_lossy().into_owned();
-    let copy = IconButton::new(kit.glyph.copy)
-        .variant(IconButtonVariant::GhostMuted)
-        .label(format!("Copy path for {copy_path}"))
-        .help("Copy file path")
-        .on_press_tx(move |_: &mut State, tx| {
-            write_copy(copy_path.clone(), tx);
-            tx.live_only();
-        })
-        .build(kit)
-        .key("copy-path");
+        .on_press(move |state: &mut State, tx: &mut Tx| state.toggle_file(index, tx));
     let header = row()
         .h(HEADER_HEIGHT)
         .pl(8.0)
@@ -617,10 +655,16 @@ fn file_header(
         .press(c.pressed)
         .cursor(Cursor::Pointer)
         .child(toggle)
-        .child(copy)
+        .child(copy_button(
+            index,
+            sticky,
+            file.display_path(filter),
+            state,
+            kit,
+        ))
         .child(el().grow(1.0))
         .children(show_counts.then(|| file_summaries(file, filter, kit)))
-        .on_background_press_tx(move |state: &mut State, tx| state.toggle_file(index, tx));
+        .on_background_press(move |state: &mut State, tx: &mut Tx| state.toggle_file(index, tx));
     if sticky {
         header.box_shadow(Shadow {
             y: 2.0,
@@ -631,6 +675,35 @@ fn file_header(
     } else {
         header
     }
+}
+
+fn copy_button(index: usize, sticky: bool, path: &std::path::Path, state: &State, kit: &Kit) -> El {
+    let copy_path = path.to_string_lossy().into_owned();
+    let message = format!(
+        "Copied {}",
+        path.file_name()
+            .unwrap_or(path.as_os_str())
+            .to_string_lossy()
+    );
+    let copied = state.feedback.is_copied(&copy_path);
+    CopyButton::new(&copy_path)
+        .label(format!("Copy path for {copy_path}"))
+        .copied_label(&message)
+        .copied(copied)
+        .help("Copy file path")
+        .announce(false)
+        .on_copy(move |state: &mut State, tx| {
+            trace_copy(&copy_path, tx);
+            state.feedback.copied(&copy_path, &message, tx);
+        })
+        .build(kit)
+        .scale(if copied { 1.16 } else { 1.0 })
+        .scale_motion(Spring::new(0.18, 0.0))
+        .key(if sticky {
+            format!("sticky-copy-path/{index}")
+        } else {
+            format!("copy-path/{index}")
+        })
 }
 
 fn file_summaries(file: &FileDiff, filter: Filter, kit: &Kit) -> El {

@@ -15,6 +15,7 @@ mod repositories;
 mod selection;
 mod source;
 mod state;
+mod toast;
 mod view;
 
 use std::{env, process::ExitCode};

@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use rune::{
-    ChromeInsets, Cursor, El, GrowthSpec, KeyPlatform, ScrollSpec, TextStyle, Transition, col, el,
-    row, text,
+    ChromeInsets, Cursor, El, GrowthSpec, KeyPlatform, ScrollSpec, TextStyle, Transition, Tx, col,
+    el, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
@@ -23,7 +23,7 @@ pub(super) fn trigger(state: &State, kit: &Kit) -> El {
     Button::new("Settings")
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Small)
-        .on_press_tx(State::open_settings)
+        .on_press(State::open_settings)
         .build(kit)
         .key(OPEN_KEY)
         .keeps_text_selection()
@@ -60,7 +60,7 @@ pub(super) fn page(state: &State, page: &Page, kit: &Kit, insets: ChromeInsets) 
                 .child(
                     Button::new("Done")
                         .variant(ButtonVariant::Neutral)
-                        .on_press_tx(State::close_settings)
+                        .on_press(State::close_settings)
                         .build(kit)
                         .key("settings-close")
                         .autofocus(),
@@ -169,7 +169,7 @@ fn bindings(state: &State, page: &Page, kit: &Kit) -> El {
                 .child(
                     Button::new("Reset all")
                         .variant(ButtonVariant::GhostMuted)
-                        .on_press_tx(State::reset_keymap)
+                        .on_press(State::reset_keymap)
                         .build(kit)
                         .key("keymap-reset-all")
                         .help("Restore the default shortcuts in every category"),
@@ -266,7 +266,7 @@ fn binding_row(state: &State, action: Action, kit: &Kit) -> El {
             kit.c.bg_base
         })
         .hover(kit.c.hover)
-        .on_press_tx(move |state: &mut State, tx| state.record_shortcut(action, tx));
+        .on_press(move |state: &mut State, tx: &mut Tx| state.record_shortcut(action, tx));
     let binding = match (recording, chord) {
         (false, Some(chord)) => binding.children(
             chord
@@ -309,7 +309,7 @@ fn binding_row(state: &State, action: Action, kit: &Kit) -> El {
             Button::new("Reset")
                 .variant(ButtonVariant::GhostMuted)
                 .disabled(!keymap.is_overridden(action))
-                .on_press_tx(move |state: &mut State, tx| state.reset_shortcut(action, tx))
+                .on_press(move |state: &mut State, tx: &mut Tx| state.reset_shortcut(action, tx))
                 .build(kit)
                 .label(format!("Reset shortcut for {}", action.label()))
                 .key(format!("keymap-reset-{}", action.id())),

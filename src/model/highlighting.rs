@@ -1,6 +1,6 @@
 use std::{ops::Range, rc::Rc};
 
-use rune_kit::syntax::{self, Highlight};
+use rune_kit::syntax::{self, Highlight, Highlighter};
 
 use crate::input::FileVersion;
 
@@ -26,10 +26,8 @@ impl VersionInk {
 
         Self {
             lines,
-            highlights: syntax::highlight(
-                syntax::lang_for_path(&version.path.to_string_lossy()),
-                text,
-            ),
+            highlights: Highlighter::builtin()
+                .highlight(syntax::lang_for_path(&version.path.to_string_lossy()), text),
         }
     }
 

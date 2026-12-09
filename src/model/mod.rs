@@ -4,6 +4,7 @@ pub(crate) mod fresh;
 mod highlighting;
 mod projection;
 mod rows;
+pub(crate) mod search;
 pub(crate) mod selection;
 
 use std::{
@@ -313,6 +314,20 @@ impl FileDiff {
 }
 
 impl TextDiff {
+    pub(crate) fn fold_containing(&self, filter: Filter, line: usize) -> Option<Range<usize>> {
+        let hunks = self.hunks(filter);
+        let i = hunks.partition_point(|hunk| hunk.end <= line);
+        let end = hunks.get(i).map_or(self.lines.len(), |hunk| hunk.start);
+        if line >= end {
+            return None;
+        }
+        let start = i
+            .checked_sub(1)
+            .and_then(|previous| hunks.get(previous))
+            .map_or(0, |hunk| hunk.end);
+        Some(start..end)
+    }
+
     fn new(versions: &[Option<FileVersion>; 3]) -> Result<Self, diff_stack::TooManyLines> {
         let texts = versions
             .each_ref()

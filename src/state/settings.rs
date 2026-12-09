@@ -154,6 +154,12 @@ impl State {
             Some(SCROLL_KEY) if self.selection.has_selection() => Context::Diff,
             _ => Context::Review,
         };
+        if self.find.open && event.key == Key::Escape && event.mods == Mods::default() {
+            if !tx.key_repeat() {
+                self.close_find(tx);
+            }
+            return true;
+        }
         self.binding(context, event, tx)
             .is_some_and(|action| self.run_action(action, tx))
     }
@@ -180,6 +186,9 @@ impl State {
                 | Action::NextEdit
                 | Action::ToggleFile
                 | Action::ToggleWrap
+                | Action::Find
+                | Action::NextMatch
+                | Action::PreviousMatch
                 | Action::Refresh
         ) && self.workspace.as_ref().is_some_and(|workspace| {
             workspace
@@ -206,6 +215,9 @@ impl State {
             Action::ToggleWrap if matches!(self.status, Status::Ready { .. }) => {
                 self.toggle_wrap(tx);
                 true
+            }
+            Action::Find | Action::NextMatch | Action::PreviousMatch => {
+                self.find_action(action, tx)
             }
             Action::SelectFileDiff | Action::CopyDiff | Action::ClearSelection => {
                 self.selection_action(action, tx)
