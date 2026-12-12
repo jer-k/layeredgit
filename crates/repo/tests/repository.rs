@@ -766,3 +766,31 @@ test_case!(recreated_paths_preserve_their_layer_presence, {
     assert_eq!(staged.uncommitted.kind, ChangeKind::Modified);
     assert_eq!(staged.uncommitted.lines, None);
 });
+
+test_case!(normalizes_only_crlf_git_would_clean, {
+    let fixture = Fixture::new();
+    fixture.write(
+        ".gitattributes",
+        b"converted text eol=crlf\nliteral -text\n",
+    );
+    for name in ["converted", "literal"] {
+        fixture.write(name, b"a\nb\n");
+    }
+    fixture.commit("base");
+    for name in ["converted", "literal"] {
+        fixture.write(name, b"a\r\nchanged\r\n");
+    }
+    let mut repo = fixture.open();
+    let revisions = repo.revisions(None).unwrap();
+    let files = repo.changed_files(&revisions).unwrap();
+    for (name, expected) in [
+        ("converted", "a\nchanged\n"),
+        ("literal", "a\r\nchanged\r\n"),
+    ] {
+        assert_eq!(
+            repo.read_for_diff(&revisions, file(&files, name), Layer::Worktree)
+                .unwrap(),
+            Contents::Bytes(expected.as_bytes().to_vec())
+        );
+    }
+});
