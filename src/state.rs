@@ -264,7 +264,7 @@ impl State {
         self.status = ready();
         self.title(tx);
         self.review_version = self.review_version.wrapping_add(1);
-        self.refresh_find();
+        self.reload_find(&old, &files, same_comparison);
         self.sidebar.rebuild(&self.review, self.filter);
         if !loaded {
             self.rebuild_rows(tx);

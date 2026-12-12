@@ -644,3 +644,32 @@ fn filter_switches_keep_a_selected_file_header_at_the_top() {
         assert_eq!(runtime.state.active_file, Some(file));
     }
 }
+
+#[test]
+fn refresh_relocates_the_active_search_occurrence() {
+    let mut input = crate::demo::review();
+    input.files = vec![file("file", "file", ["old\n", "old\n", "hit hit\n"])];
+    let mut state = State::new(Review::new(input.clone()), ready(), None);
+    let mut tx = Tx::default();
+    let (send, received) = mpsc::channel();
+    state.setup(Arc::new(move || {
+        let _ = send.send(());
+    }));
+    state.find.open = true;
+    state.find.query.text = "hit".into();
+    state.refresh_find();
+    received.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(state.poll_find(&mut tx));
+    state.step_match(true, &mut tx);
+    assert_eq!(state.find.current, Some(1));
+    input.files.insert(0, file("a", "a", ["", "", "hit\n"]));
+    for _ in 0..2 {
+        state.replace_review(
+            Replacement::new(Review::new(input.clone()), &state.review),
+            &mut tx,
+        );
+    }
+    received.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(state.poll_find(&mut tx));
+    assert_eq!(state.find.current, Some(2));
+}
