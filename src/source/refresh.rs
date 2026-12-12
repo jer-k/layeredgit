@@ -45,7 +45,7 @@ pub(crate) enum RefreshEvent {
     Updating,
     Reloaded {
         replacement: Replacement,
-        worktree: bool,
+        worktree: Option<PathBuf>,
     },
 }
 
@@ -264,7 +264,7 @@ impl Refresh {
                 }
                 Some(RefreshEvent::Reloaded {
                     replacement,
-                    worktree: worktree.is_some(),
+                    worktree: comparison.revisions.worktree().map(Path::to_owned),
                 })
             }
         };

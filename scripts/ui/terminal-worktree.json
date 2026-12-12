@@ -1,0 +1,9 @@
+{
+  "events": [
+    {"t": 0.1, "type": "tap", "key": "head-picker"},
+    {"t": 0.3, "type": "type", "text": "linked-review", "every": 0.018},
+    {"t": 0.7, "type": "key", "name": "Enter"},
+    {"t": 1.0, "type": "tap", "key": "terminal-toggle"},
+    {"t": 1.5, "type": "mark", "name": "linked-terminal"}
+  ]
+}

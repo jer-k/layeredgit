@@ -61,6 +61,11 @@ checkout on launch. **Reset to current** restores it at any time. A branch
 without a checkout, a remote-tracking ref, a tag, or a commit ID shows committed
 changes only.
 
+The terminal header shows the checkout where the shell starts. When you
+pick a branch checked out in another worktree, **Review** shows that path
+alongside the terminal checkout. Hover over either path to see it in full.
+Changing the comparison leaves your shell running where it is.
+
 On first launch, a fresh installation imports saved repositories, comparison
 bases, sidebar state, panel widths, and window frame from the previous app.
 
