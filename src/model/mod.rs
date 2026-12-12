@@ -102,6 +102,7 @@ pub(crate) struct Counts {
 }
 
 pub(crate) struct FileDiff {
+    pub(crate) fingerprint: Option<u64>,
     paths: [Option<PathBuf>; 3],
     /// HEAD's text: the previous working text of a file that was clean before a reload.
     head_text: Option<String>,
@@ -147,6 +148,12 @@ struct Newline {
 
 impl FileDiff {
     fn new(input: InputFile) -> Self {
+        let fingerprint = (!input
+            .placeholders
+            .iter()
+            .flatten()
+            .any(|reason| matches!(reason, Placeholder::Submodule | Placeholder::TooLarge(_))))
+        .then(|| crate::reviewed::fingerprint(&input));
         let mut versions = [input.base, input.head, input.worktree];
         let text = match input.placeholders {
             [Some(before), Some(after)] => Err(before.max(after)),
@@ -157,6 +164,7 @@ impl FileDiff {
             |diff| counts(&diff.lines),
         );
         Self {
+            fingerprint,
             head_text: versions[HEAD]
                 .as_mut()
                 .and_then(|version| version.text.take()),

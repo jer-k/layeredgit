@@ -129,6 +129,7 @@ fn file(path: &str, texts: [Option<&str>; 3], layers: [ChangeKind; 2]) -> InputF
 
 fn version(path: &str, text: Option<&str>) -> FileVersion {
     FileVersion {
+        binary_hash: None,
         path: path.into(),
         text: text.map(str::to_owned),
     }

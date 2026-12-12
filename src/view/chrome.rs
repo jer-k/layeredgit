@@ -303,13 +303,14 @@ pub(super) fn sidebar(state: &State, kit: &Kit, palette: Palette, room: PanelRoo
         .files()
         .filter(|_| state.filter != Filter::Committed)
         .collect();
+    let reviewed = state.reviewed.clone();
     let opacity = state.pulse.opacity().clone();
     let list = Tree::new(State::sidebar, State::sidebar_mut, FileNode::label)
         .name("Changed files")
         .style(style)
         .scroll_bar(true)
-        .row(move |node, row| {
-            let item = TreeItem::file(node, row);
+        .row(move |node, tree_row| {
+            let item = TreeItem::file(node, tree_row);
             let Some(badge) = &node.data else { return item };
             let c = &row_kit.c;
             let (glyph, surface, ink) = match badge.kind {
@@ -324,7 +325,7 @@ pub(super) fn sidebar(state: &State, kit: &Kit, palette: Palette, room: PanelRoo
             } else {
                 Color::TRANSPARENT
             });
-            item.trailing(
+            let badge_view =
                 el().size(22.0, 21.0)
                     .key("file-badge")
                     .mr(6.0)
@@ -334,7 +335,17 @@ pub(super) fn sidebar(state: &State, kit: &Kit, palette: Palette, room: PanelRoo
                     .children(fresh.contains(&badge.file).then(|| {
                         super::pulse::wash(&row_kit, palette, &opacity, row_kit.radius.sm)
                     }))
-                    .child(text(glyph).font(row_kit.ty.mono).color(ink)),
+                    .child(text(glyph).font(row_kit.ty.mono).color(ink));
+            item.trailing(
+                row()
+                    .items_center()
+                    .gap(4.0)
+                    .children(reviewed.contains(&badge.file).then(|| {
+                        rune::icon(row_kit.glyph.check, 14.0)
+                            .color(c.success.fg)
+                            .label("Reviewed")
+                    }))
+                    .child(badge_view),
             )
         })
         .on_select(State::sidebar_select)

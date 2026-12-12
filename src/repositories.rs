@@ -17,6 +17,7 @@ use crate::{
     keymap::Keymap,
     panels::Widths,
     preferences::{self, Preferences},
+    reviewed::Marks,
     source::Repository,
     state::State,
 };
@@ -24,6 +25,7 @@ use crate::{
 const STATUS_INTERVAL: Duration = Duration::from_secs(30);
 
 pub(crate) struct Workspace {
+    pub(crate) marks: Marks,
     pub(crate) entries: Vec<Entry>,
     pub(crate) selected: Option<usize>,
     pub(crate) collapsed: bool,
@@ -44,6 +46,7 @@ pub(crate) struct Workspace {
 impl Default for Workspace {
     fn default() -> Self {
         Self {
+            marks: Marks::default(),
             entries: Vec::new(),
             selected: None,
             collapsed: false,
@@ -200,6 +203,7 @@ pub(crate) enum Request {
     Launch(Launch),
     Save(Preferences),
     SaveKeymap(Keymap),
+    SaveMarks(Marks),
     ResizePanels(Widths),
     Inspect(PathBuf),
     Choose(Choice),
@@ -213,9 +217,13 @@ pub(crate) fn route(
 ) {
     let mut saved = Preferences::load(&prefs);
     let restored = saved.clone();
+    let marks = Marks::load(&prefs);
     let widths = Widths::load(&prefs);
     let select = initial == Launch::Start;
     handle.update(move |state, tx| {
+        if let Some(workspace) = &mut state.workspace {
+            workspace.marks = marks;
+        }
         state.panels.preferred.set(widths);
         state.restore_workspace(restored, select, tx);
     });
@@ -237,6 +245,12 @@ pub(crate) fn route(
                     handle.update(move |state, _| state.workspace_error(error));
                 }
                 saved = settings;
+            }
+            Ok(Request::SaveMarks(marks)) => {
+                if let Err(error) = marks.save(&mut prefs) {
+                    let error = format!("Couldn’t save reviewed files · {error}");
+                    handle.update(move |state, _| state.workspace_error(error));
+                }
             }
             Ok(Request::SaveKeymap(keymap)) => {
                 let error = preferences::save_keymap(&mut prefs, &keymap)
