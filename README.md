@@ -26,6 +26,7 @@ checked out in another linked worktree, the diff includes that worktree’s
 uncommitted changes. This is handy when reviewing an agent’s worktree.
 
 - Syntax highlighting and sticky file headers help you scan the diff.
+  Stronger tints show changed words within paired replacement lines.
 - Fold files or expand unchanged lines for context.
 - Scroll long lines horizontally or turn on **Wrap**.
 - Press `j` / `k` to move between hunks and `[` / `]` to move between files.

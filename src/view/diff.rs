@@ -387,7 +387,17 @@ impl DiffLook {
         line: &Line,
         strike: Option<Color>,
     ) -> El {
-        let spans = self.syntax.spans(line.highlights(state.filter), 0);
+        let mut spans = self.syntax.spans(line.highlights(state.filter), 0);
+        spans.extend(line.words(state.filter).map(|(added, range)| {
+            let ink = if added {
+                self.kit.c.success.icon
+            } else {
+                self.kit.c.danger.icon
+            };
+            rune::Span::new(range.start, range.end)
+                .bg(ink.alpha(if self.kit.dark { 0.32 } else { 0.24 }), 0.0)
+        }));
+
         let code = if spans.is_empty() {
             text(&line.text)
         } else {

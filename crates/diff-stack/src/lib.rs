@@ -1,6 +1,9 @@
 //! Aligns a chain of text versions (for example merge-base -> HEAD -> working tree)
 //! and labels every displayed line with the span of versions it exists in.
 
+mod words;
+pub use words::changed_words;
+
 use std::fmt;
 use std::mem;
 use std::ops::Range;
