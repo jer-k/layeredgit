@@ -11,6 +11,7 @@ use ChangeKind::{Added, Deleted, Modified, Renamed, Unchanged};
 pub(crate) fn review() -> ReviewInput {
     ReviewInput {
         base_revision: [None, None],
+        divergent_staged: Vec::new(),
         base_label: "main".into(),
         head_label: "feature/stacked-diffs".into(),
         files: vec![

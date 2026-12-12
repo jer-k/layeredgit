@@ -87,6 +87,7 @@ mod tests {
         Review::new(ReviewInput {
             base_label: "main".into(),
             base_revision: [None, None],
+            divergent_staged: Vec::new(),
             head_label: "branch".into(),
             files: vec![
                 file(

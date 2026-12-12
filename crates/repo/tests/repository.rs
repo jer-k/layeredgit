@@ -346,6 +346,40 @@ test_case!(joins_committed_and_uncommitted_edits, {
     assert!(untracked.base.is_none() && untracked.head.is_none());
 });
 
+test_case!(
+    reports_staged_content_missing_from_the_worktree_comparison,
+    {
+        let fixture = Fixture::new();
+        for name in ["cancelled", "partial", "staged", "unstaged", "removed"] {
+            fixture.write(name, b"original\n");
+        }
+        fixture.commit("base");
+        for name in ["cancelled", "partial", "staged"] {
+            fixture.write(name, b"staged\n");
+        }
+        fixture.git(&["add", "."]);
+        fixture.git(&["rm", "--cached", "removed"]);
+        fixture.write("cancelled", b"original\n");
+        fixture.write("partial", b"third\n");
+        fixture.write("unstaged", b"edited\n");
+        let repo = fixture.open();
+        assert_eq!(
+            repo.revisions(None)
+                .unwrap()
+                .divergent_staged_paths()
+                .unwrap(),
+            ["cancelled", "partial", "removed"].map(PathBuf::from)
+        );
+        assert_eq!(
+            repo.compare(None, Some(OsStr::new("HEAD^{commit}")))
+                .unwrap()
+                .divergent_staged_paths()
+                .unwrap(),
+            Vec::<PathBuf>::new()
+        );
+    }
+);
+
 test_case!(compares_using_merge_base, {
     let fixture = Fixture::new();
     fixture.write("common", b"common\n");

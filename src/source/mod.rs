@@ -103,6 +103,7 @@ impl Repository {
             base_revision: [revisions.base_tip(), revisions.merge_base()]
                 .map(|id| id.map(str::to_owned)),
             head_label: head_label.clone(),
+            divergent_staged: revisions.divergent_staged_paths()?,
             files,
         })
     }

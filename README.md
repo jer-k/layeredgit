@@ -14,6 +14,10 @@ uncommitted edits, and strikethrough marks lines added in a commit and removed
 in the worktree. **Committed** shows a two-way diff from merge base to HEAD.
 **Uncommitted** shows a two-way diff from HEAD to worktree.
 
+If a staged edit differs from the file on disk, a banner lists the affected
+paths. This includes edits you staged and then undid in the working tree.
+Use `git diff --cached` to inspect what would be committed.
+
 The app watches the filesystem and briefly pulses freshly changed lines. If
 edits are off-screen, click the “N lines changed above/below” chip or press
 `p` / `n` to jump to the nearest one above or below.

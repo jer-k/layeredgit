@@ -183,6 +183,7 @@ fn refresh_keeps_a_short_selected_file_in_view_at_the_end() {
         }
         Review::new(ReviewInput {
             base_revision: [None, None],
+            divergent_staged: Vec::new(),
             base_label: "main".into(),
             head_label: "feature".into(),
             files: vec![
@@ -326,6 +327,7 @@ fn review(renamed: Option<&str>) -> Review {
     };
     Review::new(ReviewInput {
         base_revision: [None, None],
+        divergent_staged: Vec::new(),
         base_label: "main".into(),
         head_label: "feature".into(),
         files,

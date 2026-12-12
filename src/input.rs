@@ -11,6 +11,8 @@ pub(crate) struct ReviewInput {
     pub base_revision: [Option<String>; 2],
     /// Label for the checked-out branch or commit.
     pub head_label: String,
+    /// Staged changes not fully reflected on disk.
+    pub divergent_staged: Vec<PathBuf>,
     /// Files in review order.
     pub files: Vec<InputFile>,
 }

@@ -20,6 +20,49 @@ impl ChangeToken {
     }
 }
 
+impl crate::Revisions {
+    /// Lists paths whose staged changes differ from the working copy.
+    /// Committed-only comparisons have no index to inspect.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if Git cannot report status or a removed path cannot be checked.
+    pub fn divergent_staged_paths(&self) -> Result<Vec<PathBuf>, Error> {
+        let Some(root) = self.worktree() else {
+            return Ok(Vec::new());
+        };
+        let operation = "status --porcelain=v1";
+        let output = git::run(git::command(root).args([
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--no-renames",
+            "--untracked-files=no",
+            "--ignore-submodules=none",
+            "--no-branch",
+            "--no-show-stash",
+        ]))?;
+        let status = git::success(output, operation)?;
+        let mut paths = Vec::new();
+        for record in git::records(&status, operation)? {
+            let [index, worktree, b' ', path @ ..] = record else {
+                return Err(Error::Protocol(operation));
+            };
+            let path = git::path_from_bytes(path);
+            // Exclude unmerged codes. With rename detection off, a staged
+            // removal followed by a recreation is D plus an untracked path.
+            if matches!((index, worktree), (b'A' | b'M' | b'T', b'M' | b'D' | b'T'))
+                || (*index == b'D'
+                    && *worktree == b' '
+                    && Repo::worktree_metadata(root, &path)?.is_some())
+            {
+                paths.push(path);
+            }
+        }
+        Ok(paths)
+    }
+}
+
 impl Repo {
     /// Computes a polling token from NUL-delimited status and filesystem metadata.
     ///
