@@ -12,6 +12,7 @@ mod palette;
 mod panels;
 mod preferences;
 mod repositories;
+mod reviewed;
 mod selection;
 mod source;
 mod state;

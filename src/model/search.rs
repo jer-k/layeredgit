@@ -70,6 +70,7 @@ mod tests {
         let file = |path: &str, texts: [&str; 3], kinds: [ChangeKind; 2]| {
             let [base, head, worktree] = texts.map(|text| {
                 Some(FileVersion {
+                    binary_hash: None,
                     path: path.into(),
                     text: Some(text.into()),
                 })

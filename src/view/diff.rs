@@ -8,7 +8,7 @@ use rune::{
     Color, Cursor, El, GrowthSpec, Live, MotionIntent, ScrollSpec, Shadow, Spring, TextStyle,
     Transition, Tx, col, el, icon, memo, region_with, rich, row, text,
 };
-use rune_kit::{CopyButton, Kit, ScrollBar, ScrollBarStyle, syntax::SyntaxTheme};
+use rune_kit::{Checkbox, CopyButton, Kit, ScrollBar, ScrollBarStyle, syntax::SyntaxTheme};
 
 use crate::{
     model::{Counts, FileBody, FileDiff, Filter, Line, RowKind},
@@ -253,7 +253,10 @@ impl DiffLook {
             kind => {
                 // The horizontal viewport changes during a drag. Update the
                 // sticky box's width without rebuilding its text and controls.
-                let feedback = matches!(kind, RowKind::Header).then_some(state.feedback.revision);
+                let feedback = matches!(kind, RowKind::Header).then_some((
+                    state.feedback.revision,
+                    state.reviewed.contains(&entry.file),
+                ));
                 let row = memo(
                     &entry.key,
                     (version, self.show_counts, feedback),
@@ -667,6 +670,7 @@ fn file_header(
         ))
         .child(el().grow(1.0))
         .children(show_counts.then(|| file_summaries(file, filter, kit)))
+        .child(reviewed_checkbox(state, file, index, sticky, kit))
         .on_background_press(move |state: &mut State, tx: &mut Tx| state.toggle_file(index, tx));
     if sticky {
         header.box_shadow(Shadow {
@@ -678,6 +682,35 @@ fn file_header(
     } else {
         header
     }
+}
+
+fn reviewed_checkbox(state: &State, file: &FileDiff, index: usize, sticky: bool, kit: &Kit) -> El {
+    let reviewed = state.reviewed.contains(&index);
+    let help = if file.fingerprint.is_none() {
+        "Review tracking requires readable file contents"
+    } else if reviewed {
+        "Mark as unreviewed"
+    } else {
+        "Mark as reviewed"
+    };
+    let key = if sticky {
+        "sticky-reviewed"
+    } else {
+        "reviewed"
+    };
+    Checkbox::new(reviewed)
+        .label(format!(
+            "Reviewed {}",
+            file.display_path(state.filter).display()
+        ))
+        .hide_label()
+        .disabled(file.fingerprint.is_none())
+        .on_toggle_tx(move |state: &mut State, tx| state.toggle_reviewed(index, tx))
+        .build(kit)
+        .key(format!("{key}/{index}"))
+        .help(help)
+        .ml(12.0)
+        .h(28.0)
 }
 
 fn copy_button(index: usize, sticky: bool, path: &std::path::Path, state: &State, kit: &Kit) -> El {

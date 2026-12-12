@@ -29,6 +29,7 @@ pub(super) fn build(
                 kit.dark,
                 show_counts,
                 state.feedback.revision,
+                state.reviewed.contains(&index),
             ),
             || {
                 super::file_header(index, file, state, false, true, show_counts, kit)

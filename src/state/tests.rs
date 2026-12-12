@@ -336,6 +336,7 @@ fn file(original: &str, latest: &str, texts: [&str; 3]) -> InputFile {
     let [base, head, worktree] = texts;
     let version = |path: &str, text: &str| {
         Some(FileVersion {
+            binary_hash: None,
             path: path.into(),
             text: Some(text.into()),
         })

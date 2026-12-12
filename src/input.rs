@@ -16,7 +16,7 @@ pub(crate) struct ReviewInput {
 }
 
 /// One logical file across the merge base, HEAD, and working tree.
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub(crate) struct InputFile {
     /// Version at the merge base, if the file exists there.
     pub base: Option<FileVersion>,
@@ -33,16 +33,18 @@ pub(crate) struct InputFile {
 }
 
 /// The path and content of an existing version of a file.
-#[derive(Clone)]
+#[derive(Clone, Hash)]
 pub(crate) struct FileVersion {
     /// Repository-relative path at this version.
     pub path: PathBuf,
+    /// Content identity for non-text blobs whose bytes are discarded.
+    pub binary_hash: Option<u64>,
     /// UTF-8 content when available.
     pub text: Option<String>,
 }
 
 /// The message shown when a file's contents cannot be aligned as text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Placeholder {
     Binary,
     NotUtf8,
@@ -67,7 +69,7 @@ impl Placeholder {
 }
 
 /// The file-level change in one layer of the review.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum ChangeKind {
     /// No file change in this layer.
     Unchanged,

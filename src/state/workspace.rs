@@ -345,6 +345,9 @@ impl State {
             workspace.send(request);
         }
         self.workspace = Some(workspace);
+        if matches!(self.status, Status::Ready { .. }) {
+            self.restore_reviewed();
+        }
         self.title(tx);
         tx.instant();
     }

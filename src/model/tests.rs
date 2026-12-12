@@ -425,6 +425,7 @@ fn review_of(file: InputFile) -> Review {
 fn text_file(texts: [&str; 3]) -> InputFile {
     let [base, head, worktree] = texts.map(|text| {
         Some(FileVersion {
+            binary_hash: None,
             path: "example.rs".into(),
             text: Some(text.into()),
         })
@@ -449,14 +450,17 @@ fn editing_a_clean_file_pulses_only_the_edited_line() {
     let edited = head.replace("line 7\n", "line seven\n");
     let clean = |worktree: &str, uncommitted| InputFile {
         base: Some(FileVersion {
+            binary_hash: None,
             path: "a.txt".into(),
             text: Some(head.clone()),
         }),
         head: Some(FileVersion {
+            binary_hash: None,
             path: "a.txt".into(),
             text: Some(head.clone()),
         }),
         worktree: Some(FileVersion {
+            binary_hash: None,
             path: "a.txt".into(),
             text: Some(worktree.to_owned()),
         }),

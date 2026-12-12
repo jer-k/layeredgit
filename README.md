@@ -27,6 +27,10 @@ uncommitted changes. This is handy when reviewing an agent’s worktree.
 
 - Syntax highlighting and sticky file headers help you scan the diff.
 - Fold files or expand unchanged lines for context.
+- Check a file’s header to mark it reviewed. The sidebar shows a checkmark.
+  Progress is saved locally for that checkout and comparison. Changes to any
+  layer clear the mark. Submodules and oversized files have no readable
+  contents to compare, so their checkboxes are disabled.
 - Scroll long lines horizontally or turn on **Wrap**.
 - Press `j` / `k` to move between hunks and `[` / `]` to move between files.
 - Resize the side panels. Light and dark appearance follows macOS.

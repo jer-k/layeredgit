@@ -142,12 +142,21 @@ fn convert_file<E>(
 }
 
 fn convert_version(path: &Path, contents: Contents) -> (Option<FileVersion>, Option<Placeholder>) {
+    let mut binary_hash = None;
     let text = match contents {
         Contents::Missing => return (None, None),
         Contents::Bytes(bytes) => match decode_text(&bytes) {
             Ok(text) => (Some(text.to_owned()), None),
-            Err(BinaryReason::NulByte) => (None, Some(Placeholder::Binary)),
-            Err(BinaryReason::InvalidUtf8) => (None, Some(Placeholder::NotUtf8)),
+            Err(reason) => {
+                binary_hash = Some(crate::reviewed::fingerprint(&bytes));
+                (
+                    None,
+                    Some(match reason {
+                        BinaryReason::NulByte => Placeholder::Binary,
+                        BinaryReason::InvalidUtf8 => Placeholder::NotUtf8,
+                    }),
+                )
+            }
         },
         Contents::TooLarge { size, .. } => (None, Some(Placeholder::TooLarge(size))),
         Contents::Submodule => (None, Some(Placeholder::Submodule)),
@@ -156,6 +165,7 @@ fn convert_version(path: &Path, contents: Contents) -> (Option<FileVersion>, Opt
     (
         Some(FileVersion {
             path: path.to_owned(),
+            binary_hash,
             text,
         }),
         reason,

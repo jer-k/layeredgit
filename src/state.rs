@@ -68,6 +68,7 @@ pub(crate) struct State {
     sidebar: Sidebar,
     pub(crate) active_file: Option<usize>,
     pub(crate) sticky_file: Option<usize>,
+    pub(crate) reviewed: HashSet<usize>,
     pub(crate) collapsed: HashSet<usize>,
     expanded: HashSet<(usize, usize, usize)>,
     pub(crate) visible_rows: Range<usize>,
@@ -138,6 +139,7 @@ impl State {
             sidebar,
             active_file,
             sticky_file: None,
+            reviewed: HashSet::new(),
             collapsed,
             expanded,
             visible_rows: 0..0,
@@ -263,6 +265,7 @@ impl State {
         let loaded = matches!(self.status, Status::Ready { .. } | Status::Changing);
         self.status = ready();
         self.title(tx);
+        self.restore_reviewed();
         self.review_version = self.review_version.wrapping_add(1);
         self.refresh_find();
         self.sidebar.rebuild(&self.review, self.filter);
