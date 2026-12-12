@@ -6,6 +6,7 @@ mod projection;
 mod rows;
 pub(crate) mod search;
 pub(crate) mod selection;
+mod words;
 
 use std::{
     borrow::Cow,
@@ -130,6 +131,7 @@ pub(crate) struct Line {
     pub(crate) text: String,
     /// Display byte ranges taken up by source tabs.
     pub(crate) tabs: Box<[Range<usize>]>,
+    words: Option<Box<words::Edits>>,
     columns: usize,
     highlights: Box<[Highlight]>,
     head_highlights: Option<Box<[Highlight]>>,
@@ -346,7 +348,7 @@ impl TextDiff {
         let ink = versions
             .each_ref()
             .map(|version| version.as_ref().map(highlighting::VersionInk::new));
-        let lines: Vec<_> = stack
+        let mut lines: Vec<_> = stack
             .lines()
             .iter()
             .enumerate()
@@ -365,6 +367,7 @@ impl TextDiff {
                 Some(Line::new(shown, change, highlights, head_highlights))
             })
             .collect();
+        words::prepare(&mut lines);
         let mut newlines: Vec<_> = [HEAD, WORKTREE]
             .into_iter()
             .filter_map(|destination| newline(&stack, &texts, destination))
@@ -455,6 +458,7 @@ impl Line {
             text,
             tabs,
             columns,
+            words: None,
             highlights: highlights.into_boxed_slice(),
             head_highlights,
             base: line.line_number(BASE),

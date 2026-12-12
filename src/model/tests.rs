@@ -13,6 +13,24 @@ use crate::{
 use super::*;
 
 #[test]
+fn words_use_display_bytes_and_respect_the_selected_layer() {
+    let review = review_of(text_file(["\tlet a = 1;", "\tlet b = 1;", "\tlet b = 2;"]));
+    let FileBody::Text(diff) = review.files[0].body(Filter::All) else {
+        panic!("text fixture")
+    };
+    let middle = diff.lines.iter().find(|line| line.head.is_some()).unwrap();
+    let edits = |filter| {
+        middle
+            .words(filter)
+            .map(|(add, range)| (add, &middle.text[range]))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(edits(Filter::All), [(true, "b"), (false, "1")]);
+    assert_eq!(edits(Filter::Committed), [(true, "b")]);
+    assert_eq!(edits(Filter::Uncommitted), [(false, "1")]);
+}
+
+#[test]
 fn selection_copies_each_filters_display_order() {
     use selection::Selection;
 

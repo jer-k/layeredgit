@@ -30,6 +30,7 @@ checked out in another linked worktree, the diff includes that worktree’s
 uncommitted changes. This is handy when reviewing an agent’s worktree.
 
 - Syntax highlighting and sticky file headers help you scan the diff.
+  Stronger tints show changed words within paired replacement lines.
 - Fold files or expand unchanged lines for context.
 - Check a file’s header to mark it reviewed. The sidebar shows a checkmark.
   Progress is saved locally for that checkout and comparison. Changes to any
