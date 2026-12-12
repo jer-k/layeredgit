@@ -118,26 +118,20 @@ impl Target {
         let _guard = DISCOVERY
             .lock()
             .map_err(|_| io::Error::other("Rex session discovery lock is poisoned"))?;
-        let sessions: Sessions = control.call("session.list", &json!({}))?;
+        let mut sessions: Sessions = control.call("session.list", &json!({}))?;
         let lower_label = label.to_lowercase();
-        let named = sessions.sessions.iter().find(|session| {
+        // A label is a search hint only. Linked worktrees often share a basename.
+        sessions.sessions.sort_by_key(|session| {
             session
                 .label
                 .as_ref()
-                .is_some_and(|name| name.to_lowercase() == lower_label)
+                .is_none_or(|name| name.to_lowercase() != lower_label)
         });
-        let existing = if let Some(session) = named {
-            Some((
-                session.session_id.as_str(),
-                attach(control, &session.session_id)?.view,
-            ))
-        } else {
-            find_by_cwd(control, &sessions.sessions, cwd, stopping)
-        };
+        let existing = find_by_cwd(control, &sessions.sessions, cwd, stopping);
         if stopping.load(Ordering::Relaxed) {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let Some((session_id, view)) = existing else {
+        let Some((session_id, view, matched)) = existing else {
             let created = create_session(control, label, &layout)?;
             let Attachment { view } = attach(control, &created.session_id)?;
             let window = created
@@ -153,24 +147,10 @@ impl Target {
         };
         let label = view.label.unwrap_or_else(|| label.to_owned());
         let session_id = session_id.to_owned();
-        if let Some(window) = view
-            .windows
-            .iter()
-            .find(|window| window.label.as_deref() == Some(WINDOW))
-        {
-            let block_id =
-                if let Some(block) = window.terminals().next() {
-                    block.block_id.clone()
-                } else {
-                    let created: CreatedBlocks = control.call("session.new_split", &json!({
-                    "session_id": session_id, "window_id": window.id,
-                    "direction": "horizontal", "side": "after", "focus": false, "layout": layout
-                }))?;
-                    first_block(created.block_ids)?
-                };
+        if let Match::Block(window_id, block_id) = matched {
             return Ok(Self {
                 session_id,
-                window_id: window.id.clone(),
+                window_id,
                 block_id,
                 label,
             });
@@ -260,9 +240,30 @@ impl Target {
     }
 }
 
-#[derive(Deserialize)]
-struct CreatedBlocks {
-    block_ids: Vec<String>,
+#[derive(Debug, PartialEq, Eq)]
+enum Match {
+    Session,
+    Block(String, String),
+}
+
+/// Prefer an exact terminal in our window. A match elsewhere only identifies
+/// a suitable session in which to open a new shell.
+fn matching_terminal(view: &View, mut matches: impl FnMut(&Block) -> bool) -> Option<Match> {
+    for window in view
+        .windows
+        .iter()
+        .filter(|w| w.label.as_deref() == Some(WINDOW))
+    {
+        if let Some(block) = window.terminals().find(|block| matches(block)) {
+            return Some(Match::Block(window.id.clone(), block.block_id.clone()));
+        }
+    }
+    view.windows
+        .iter()
+        .filter(|w| w.label.as_deref() != Some(WINDOW))
+        .flat_map(Window::terminals)
+        .any(matches)
+        .then_some(Match::Session)
 }
 
 fn first_block(ids: Vec<String>) -> io::Result<String> {
@@ -276,7 +277,7 @@ fn find_by_cwd<'a>(
     sessions: &'a [Session],
     cwd: &Path,
     stopping: &AtomicBool,
-) -> Option<(&'a str, View)> {
+) -> Option<(&'a str, View, Match)> {
     // Revision 16 requires attachment for process queries. Detach from sessions
     // that don't match. Bound discovery so an offline remote block can't stall startup.
     let deadline = Instant::now() + Duration::from_millis(400);
@@ -291,19 +292,15 @@ fn find_by_cwd<'a>(
         else {
             continue;
         };
-        let mut matched = false;
-        for block in view.windows.iter().flat_map(Window::terminals) {
+        let matched = matching_terminal(&view, |block| {
             if remaining == 0 || stopping.load(Ordering::Relaxed) || Instant::now() >= deadline {
-                break;
+                return false;
             }
             remaining -= 1;
-            if terminal_in_repo(control, session_id, block, cwd, deadline) {
-                matched = true;
-                break;
-            }
-        }
-        if matched {
-            return Some((session_id, view));
+            terminal_in_repo(control, session_id, block, cwd, deadline)
+        });
+        if let Some(ids) = matched {
+            return Some((session_id, view, ids));
         }
         let _ = control.call_before::<Value>("session.detach", &payload, deadline);
     }
@@ -323,11 +320,14 @@ fn terminal_in_repo(
         deadline,
     );
     process.is_ok_and(|process| {
-        [process.child, process.foreground]
-            .into_iter()
-            .flatten()
-            .filter_map(|process| process.cwd)
-            .any(|path| Path::new(&path).starts_with(cwd))
+        process
+            .child
+            .and_then(|child| child.cwd)
+            .is_some_and(|path| Path::new(&path).starts_with(cwd))
+            && process
+                .foreground
+                .and_then(|process| process.cwd)
+                .is_none_or(|path| Path::new(&path).starts_with(cwd))
     })
 }
 
@@ -400,5 +400,36 @@ impl Client {
                 info.platform.as_deref() == Some("macos")
                     && matches!(info.name.as_deref(), Some("Rex" | "Rex.app"))
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_label_never_authorizes_reusing_an_unrelated_block() -> Result<(), serde_json::Error> {
+        let window = |id, label, blocks: &[&str]| {
+            json!({
+                "window_id": id, "label": label,
+                "layers": [{"blocks": blocks.iter().map(|id| json!({
+                    "creator_name": TERMINAL, "block_id": id
+                })).collect::<Vec<_>>()}]
+            })
+        };
+        let view: View = serde_json::from_value(json!({"label":"project","windows":[
+            window("other", "shell", &["third"]),
+            window("review", WINDOW, &["first", "second"])
+        ]}))?;
+        assert_eq!(matching_terminal(&view, |_| false), None);
+        assert_eq!(
+            matching_terminal(&view, |b| b.block_id == "third"),
+            Some(Match::Session)
+        );
+        assert_eq!(
+            matching_terminal(&view, |b| b.block_id != "first"),
+            Some(Match::Block("review".into(), "second".into()))
+        );
+        Ok(())
     }
 }
