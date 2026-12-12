@@ -35,6 +35,7 @@ pub(crate) struct Review {
     pub(crate) base_label: String,
     base_revision: [Option<String>; 2],
     pub(crate) head_label: String,
+    pub(crate) divergent_staged: Vec<PathBuf>,
     pub(crate) files: Vec<FileDiff>,
     order: [Vec<usize>; 3],
 }
@@ -58,6 +59,7 @@ impl Review {
             base_label: input.base_label,
             base_revision: input.base_revision,
             head_label: input.head_label,
+            divergent_staged: input.divergent_staged,
             files,
             order,
         }

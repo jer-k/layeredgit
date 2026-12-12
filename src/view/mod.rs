@@ -210,8 +210,28 @@ fn workspace(
                 .truncate_middle(),
         );
     }
+    let staged = &state.review.divergent_staged;
+    let warn = state.filter != crate::model::Filter::Committed && !staged.is_empty();
+    if warn {
+        let paths = staged
+            .iter()
+            .map(|p| p.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(", ");
+        pane = pane.child(
+            text(format!("Staged changes differ from disk in {} {} · {paths}", staged.len(), if staged.len() == 1 { "file" } else { "files" }))
+                .key("divergent-staged")
+                .role("status")
+                .help(format!("This diff shows the working tree. Run git diff --cached to review staged changes in {paths}."))
+                .font(kit.ty.ui)
+                .color(kit.c.warning.fg)
+                .fill(kit.c.warning.bg)
+                .px(12.0).py(8.0).w_full().truncate()
+        );
+    }
     let pane = if state.rows.files.is_empty() {
         let message = match state.filter {
+            _ if warn => "Working tree matches HEAD. Staged changes remain.",
             crate::model::Filter::All => "No changes to review",
             crate::model::Filter::Committed => "No committed changes",
             crate::model::Filter::Uncommitted => "No uncommitted changes",
