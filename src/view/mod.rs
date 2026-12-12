@@ -236,6 +236,12 @@ fn workspace(
             crate::model::Filter::Committed => "No committed changes",
             crate::model::Filter::Uncommitted => "No uncommitted changes",
         };
+        let message =
+            if state.hiding_reviewed() && !state.review.file_order(state.filter).is_empty() {
+                "All files in this view are reviewed"
+            } else {
+                message
+            };
         pane.child(
             notice(message, None, kit).children(state.find.open.then(|| find::bar(state, kit))),
         )

@@ -524,6 +524,35 @@ fn offscreen_pulse_jumps_to_the_closest_edit() {
 }
 
 #[test]
+fn hide_reviewed_updates_navigation_search_and_the_empty_state() {
+    let mut input = crate::demo::review();
+    input.files.truncate(2);
+    let mut state = State::new(Review::new(input), ready(), None);
+    let mut tx = Tx::default();
+    state.toggle_reviewed(0, &mut tx);
+    state.toggle_hide_reviewed(&mut tx);
+    assert_eq!(state.rows.files, [1]);
+    assert_eq!(state.active_file, Some(1));
+    assert!(!state.sidebar.tree.contains("file/src/review.rs"));
+    let hits = crate::model::search::Matches::excluding(
+        &state.review,
+        state.filter,
+        "build_review",
+        state.sidebar.hidden.as_ref(),
+    );
+    assert_eq!(hits.ordered.len(), 0);
+    state.set_filter(Filter::Committed, &mut tx);
+    assert_eq!(state.rows.files, [1]);
+    state.toggle_reviewed(1, &mut tx);
+    assert_eq!(state.rows.files, Vec::<usize>::new());
+    assert_eq!(state.active_file, None);
+    state.toggle_hide_reviewed(&mut tx);
+    assert_eq!(state.rows.files, [0, 1]);
+    assert_eq!(state.active_file, Some(0));
+    assert!(state.sidebar.tree.contains("file/src/review.rs"));
+}
+
+#[test]
 fn filter_motion_gate() {
     use rune::{Env, Runtime, motion_gate::Run};
 

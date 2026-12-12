@@ -1,0 +1,7 @@
+{"events":[
+    {"t":0.1,"type":"tap","key":"reviewed/4"},
+    {"t":0.3,"type":"tap","key":"hide-reviewed"},
+    {"t":0.65,"type":"mark","name":"hidden"},
+    {"t":0.8,"type":"tap","key":"hide-reviewed"},
+    {"t":1.2,"type":"mark","name":"visible"}
+]}

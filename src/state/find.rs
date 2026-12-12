@@ -116,8 +116,11 @@ impl State {
                 Arc::clone(&self.review),
                 self.filter,
                 self.find.query.text.clone(),
+                self.sidebar.hidden.clone(),
             ),
-            |(review, filter, query)| Matches::find(&review, filter, &query),
+            |(review, filter, query, hidden)| {
+                Matches::excluding(&review, filter, &query, hidden.as_ref())
+            },
         );
     }
 

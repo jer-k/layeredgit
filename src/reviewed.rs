@@ -83,6 +83,10 @@ impl State {
         if let Some(scope) = self.review_scope() {
             self.save_reviewed(scope);
         }
+        if self.hiding_reviewed() {
+            self.set_hide_reviewed(true, tx);
+            return;
+        }
         self.rows_version = self.rows_version.wrapping_add(1);
         tx.instant();
     }

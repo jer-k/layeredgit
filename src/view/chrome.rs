@@ -381,6 +381,15 @@ pub(super) fn sidebar(state: &State, kit: &Kit, palette: Palette, room: PanelRoo
                         .fill(c.layer_01),
                 ),
         )
+        .child(
+            row().px(19.0).h(36.0).items_center().child(
+                rune_kit::Checkbox::new(state.hiding_reviewed())
+                    .label("Hide reviewed")
+                    .on_toggle_tx(State::toggle_hide_reviewed)
+                    .build(kit)
+                    .key("hide-reviewed"),
+            ),
+        )
         .child(list)
         .child(super::panels::handle(Panel::Files, room, state, kit))
 }
