@@ -331,7 +331,12 @@ impl Repo {
     /// if Git fails.
     pub fn default_base(&self) -> Result<OsString, Error> {
         if let Some(target) = self.symbolic_ref("refs/remotes/origin/HEAD")? {
-            return Ok(target);
+            // Pruning a renamed default branch can leave its symbolic alias behind.
+            match self.resolve(&target) {
+                Ok(_) => return Ok(target),
+                Err(Error::InvalidRevision(_)) => {}
+                Err(error) => return Err(error),
+            }
         }
         for candidate in ["refs/heads/main", "refs/heads/master"] {
             let output =
