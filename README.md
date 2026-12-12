@@ -31,6 +31,8 @@ uncommitted changes. This is handy when reviewing an agent’s worktree.
   Progress is saved locally for that checkout and comparison. Changes to any
   layer clear the mark. Submodules and oversized files have no readable
   contents to compare, so their checkboxes are disabled.
+- Choose **Hide reviewed** above the file tree to skip those files in the
+  diff, search and keyboard navigation. Uncheck it to show them again.
 - Scroll long lines horizontally or turn on **Wrap**.
 - Press `j` / `k` to move between hunks and `[` / `]` to move between files.
 - Resize the side panels. Light and dark appearance follows macOS.

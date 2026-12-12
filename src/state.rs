@@ -266,6 +266,9 @@ impl State {
         self.status = ready();
         self.title(tx);
         self.restore_reviewed();
+        if self.hiding_reviewed() {
+            self.sidebar.hidden = Some(self.reviewed.clone());
+        }
         self.review_version = self.review_version.wrapping_add(1);
         self.refresh_find();
         self.sidebar.rebuild(&self.review, self.filter);
@@ -286,7 +289,7 @@ impl State {
         let top = self.rows.rows.get(self.visible_rows.start);
         self.collapsed = self.collapsed.iter().copied().filter_map(mapped).collect();
         self.expanded = restore::folds(&old, &self.review, &files, &self.expanded);
-        let rows = ReviewRows::new(&self.review, self.filter, &self.collapsed, &self.expanded);
+        let rows = self.project_rows(self.filter);
         let target = self
             .active_file
             .and_then(mapped)
@@ -351,7 +354,7 @@ impl State {
             tx.live_only();
             return;
         }
-        let rows = ReviewRows::new(&self.review, filter, &self.collapsed, &self.expanded);
+        let rows = self.project_rows(filter);
         let target = self
             .active_file
             .filter(|&file| rows.header(file).is_some())
@@ -545,8 +548,56 @@ impl State {
         }
     }
 
+    fn project_rows(&self, filter: Filter) -> ReviewRows {
+        ReviewRows::excluding(
+            &self.review,
+            filter,
+            &self.collapsed,
+            &self.expanded,
+            self.sidebar.hidden.as_ref(),
+        )
+    }
+
+    pub(crate) fn hiding_reviewed(&self) -> bool {
+        self.sidebar.hidden.is_some()
+    }
+
+    pub(crate) fn toggle_hide_reviewed(&mut self, tx: &mut Tx) {
+        self.set_hide_reviewed(!self.hiding_reviewed(), tx);
+    }
+
+    pub(crate) fn set_hide_reviewed(&mut self, hide: bool, tx: &mut Tx) {
+        let old_position = self
+            .rows
+            .files
+            .iter()
+            .position(|&f| Some(f) == self.active_file)
+            .unwrap_or(0);
+        self.sidebar.hidden = hide.then(|| self.reviewed.clone());
+        self.sidebar.rebuild(&self.review, self.filter);
+        self.refresh_find();
+        self.rebuild_rows(tx);
+        let target = self
+            .active_file
+            .filter(|&f| self.rows.header(f).is_some())
+            .or_else(|| {
+                self.rows
+                    .files
+                    .get(old_position)
+                    .or_else(|| self.rows.files.last())
+                    .copied()
+            });
+        self.select_file(target);
+        self.sticky_file = None;
+        if let Some(file) = target {
+            self.jump_to_file(file, tx);
+        } else {
+            self.visible_rows = 0..0;
+        }
+    }
+
     fn rebuild_rows(&mut self, tx: &mut Tx) {
-        let rows = ReviewRows::new(&self.review, self.filter, &self.collapsed, &self.expanded);
+        let rows = self.project_rows(self.filter);
         self.set_rows(rows);
         tx.instant();
     }

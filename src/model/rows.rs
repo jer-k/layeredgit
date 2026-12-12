@@ -36,11 +36,21 @@ impl ReviewRows {
         collapsed: &HashSet<usize>,
         expanded: &HashSet<(usize, usize, usize)>,
     ) -> Self {
+        Self::excluding(review, filter, collapsed, expanded, None)
+    }
+
+    pub(crate) fn excluding(
+        review: &Review,
+        filter: Filter,
+        collapsed: &HashSet<usize>,
+        expanded: &HashSet<(usize, usize, usize)>,
+        hidden: Option<&HashSet<usize>>,
+    ) -> Self {
         let mut rows = Self {
             header_by_file: vec![None; review.files.len()],
             ..Self::default()
         };
-        for &index in review.file_order(filter) {
+        for index in review.visible_files(filter, hidden) {
             let Some(file) = review.files.get(index) else {
                 continue;
             };

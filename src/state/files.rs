@@ -23,6 +23,7 @@ pub(crate) struct Sidebar {
     folders: Vec<String>,
     closed: HashSet<String>,
     ids: Vec<Option<String>>,
+    pub(super) hidden: Option<HashSet<usize>>,
 }
 
 impl Sidebar {
@@ -32,6 +33,7 @@ impl Sidebar {
             folders: Vec::new(),
             closed: HashSet::new(),
             ids: Vec::new(),
+            hidden: None,
         };
         sidebar.rebuild(review, filter);
         sidebar
@@ -47,7 +49,7 @@ impl Sidebar {
         }
         self.tree.clear();
         self.ids = vec![None; review.files.len()];
-        for &index in review.file_order(filter) {
+        for index in review.visible_files(filter, self.hidden.as_ref()) {
             let Some(file) = review.files.get(index) else {
                 continue;
             };

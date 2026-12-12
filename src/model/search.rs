@@ -22,13 +22,23 @@ pub(crate) struct Matches {
 }
 
 impl Matches {
+    #[cfg(test)]
     pub(crate) fn find(review: &Review, filter: Filter, query: &str) -> Self {
+        Self::excluding(review, filter, query, None)
+    }
+
+    pub(crate) fn excluding(
+        review: &Review,
+        filter: Filter,
+        query: &str,
+        hidden: Option<&std::collections::HashSet<usize>>,
+    ) -> Self {
         let mut results = Self::default();
         if query.is_empty() {
             return results;
         }
         let fold = Fold::default();
-        for &file in review.file_order(filter) {
+        for file in review.visible_files(filter, hidden) {
             let Some(FileBody::Text(diff)) = review.files.get(file).map(|f| f.body(filter)) else {
                 continue;
             };

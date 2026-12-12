@@ -63,6 +63,17 @@ impl Review {
         }
     }
 
+    pub(crate) fn visible_files<'a>(
+        &'a self,
+        filter: Filter,
+        hidden: Option<&'a std::collections::HashSet<usize>>,
+    ) -> impl Iterator<Item = usize> + 'a {
+        self.file_order(filter)
+            .iter()
+            .copied()
+            .filter(move |index| hidden.is_none_or(|set| !set.contains(index)))
+    }
+
     pub(crate) fn file_order(&self, filter: Filter) -> &[usize] {
         match filter {
             Filter::All => &self.order[0],
