@@ -8,6 +8,7 @@
 mod batch;
 mod diff;
 mod git;
+mod normalize;
 mod refs;
 mod status;
 

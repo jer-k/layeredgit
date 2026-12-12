@@ -224,3 +224,21 @@ pub(crate) fn fixture_command(program: &str) -> Command {
         .env("GIT_CONFIG_NOSYSTEM", "1");
     command
 }
+
+#[test]
+fn clean_paths_do_not_read_sparse_or_transformed_worktree_bytes() {
+    let (_dir, target) = fixture();
+    let mut repo = Repo::open(&target.path).unwrap();
+    let revisions = repo.revisions(None).unwrap();
+    let files = repo.changed_files(&revisions).unwrap();
+    let file = files
+        .iter()
+        .find(|file| file.head.is_some() && file.uncommitted.kind == repo::ChangeKind::None)
+        .unwrap();
+    let input = convert_file(file, |layer| {
+        assert_ne!(layer, Layer::Worktree);
+        repo.read(&revisions, file, layer)
+    })
+    .unwrap();
+    assert_eq!(input.head.unwrap().text, input.worktree.unwrap().text);
+}

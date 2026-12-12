@@ -89,14 +89,7 @@ impl Repository {
         let files = repo
             .changed_files(revisions)?
             .into_iter()
-            .map(|file| {
-                let mut input = convert_file(&file, |layer| repo.read(revisions, &file, layer))?;
-                if revisions.worktree().is_none() {
-                    input.worktree.clone_from(&input.head);
-                    input.placeholders[1] = None;
-                }
-                Ok::<_, Error>(input)
-            })
+            .map(|file| convert_file(&file, |layer| repo.read_for_diff(revisions, &file, layer)))
             .collect::<Result<_, _>>()?;
         Ok(ReviewInput {
             base_label: ref_label(base),
@@ -121,7 +114,12 @@ fn convert_file<E>(
     };
     let (base, base_reason) = version(Layer::Base, file.base.as_ref())?;
     let (head, head_reason) = version(Layer::Head, file.head.as_ref())?;
-    let (worktree, worktree_reason) = version(Layer::Worktree, file.worktree.as_ref())?;
+    // A clean path can be absent in sparse checkouts or transformed on checkout.
+    let (worktree, worktree_reason) = if file.uncommitted.kind == repo::ChangeKind::None {
+        (head.clone(), head_reason)
+    } else {
+        version(Layer::Worktree, file.worktree.as_ref())?
+    };
     let placeholder = |change: repo::Change, before, after| {
         [change.binary.then_some(Placeholder::Binary), before, after]
             .into_iter()
