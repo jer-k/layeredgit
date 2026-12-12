@@ -637,6 +637,13 @@ test_case!(defaults_prefer_origin_then_main_then_master, {
         "refs/remotes/origin/trunk",
     ]);
     assert_eq!(repo.default_base().unwrap(), "refs/remotes/origin/trunk");
+    fixture.git(&["update-ref", "-d", "refs/remotes/origin/trunk"]);
+    assert_eq!(repo.default_base().unwrap(), "refs/heads/main");
+    assert!(repo.revisions(None).is_ok());
+    assert!(matches!(
+        repo.revisions(Some(OsStr::new("origin/HEAD"))),
+        Err(Error::InvalidRevision(_))
+    ));
     fixture.git(&["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
     fixture.git(&["branch", "-D", "main"]);
     assert_eq!(repo.default_base().unwrap(), "refs/heads/master");
