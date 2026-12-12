@@ -1,7 +1,7 @@
 use std::{
     collections::HashSet,
     ops::Range,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
         mpsc::TryRecvError,
@@ -657,12 +657,19 @@ impl State {
         self.terminal.open && (changed || focused)
     }
 
+    /// The checkout used to launch the terminal and any different live review root.
+    pub(crate) fn terminal_paths(&self) -> Option<(&Path, Option<&Path>)> {
+        let checkout = self.workspace.as_ref()?.active()?.repository.path.as_path();
+        let linked = self
+            .review_worktree
+            .as_deref()
+            .filter(|path| *path != checkout && matches!(self.status, ReviewStatus::Ready { .. }));
+        Some((checkout, linked))
+    }
+
     fn terminal_target(&self) -> Option<(PathBuf, Waker)> {
-        let workspace = self.workspace.as_ref()?;
-        Some((
-            workspace.active()?.repository.path.clone(),
-            workspace.waker.clone()?,
-        ))
+        let (checkout, _) = self.terminal_paths()?;
+        Some((checkout.to_owned(), self.workspace.as_ref()?.waker.clone()?))
     }
 }
 
@@ -719,4 +726,33 @@ fn rgb(color: Color) -> RgbColor {
     let [r, g, b] = [color.r, color.g, color.b]
         .map(|c| (color::srgb_encode(c.clamp(0.0, 1.0)) * 255.0).round() as u8);
     RgbColor { r, g, b }
+}
+
+#[test]
+fn terminal_checkout_stays_put_when_the_review_switches_worktrees() {
+    use crate::{
+        repositories::{Entry, Workspace},
+        source::Repository,
+    };
+
+    let mut state = State::with_workspace(Workspace {
+        entries: vec![Entry::new(Repository {
+            path: "/checkout/project".into(),
+            base: None,
+        })],
+        selected: Some(0),
+        ..Workspace::default()
+    });
+    state.status = super::ready();
+    let checkout = Path::new("/checkout/project");
+    let linked = Path::new("/linked/project");
+    state.set_worktree(Some(checkout.to_owned()));
+    assert_eq!(state.terminal_paths(), Some((checkout, None)));
+    state.set_worktree(Some(linked.to_owned()));
+    assert_eq!(state.terminal_paths(), Some((checkout, Some(linked))));
+    state.status = ReviewStatus::Changing;
+    assert_eq!(state.terminal_paths(), Some((checkout, None)));
+    state.status = super::ready();
+    state.set_worktree(None);
+    assert_eq!(state.terminal_paths(), Some((checkout, None)));
 }

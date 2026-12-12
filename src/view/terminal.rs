@@ -162,6 +162,7 @@ fn viewport(state: &State, look: RowStyle, columns: u16) -> El {
 }
 
 fn header(state: &State, kit: &Kit) -> El {
+    let paths = state.terminal_paths();
     row()
         .key("terminal-header")
         .h(38.0)
@@ -178,8 +179,29 @@ fn header(state: &State, kit: &Kit) -> El {
         .children(state.terminal.backend_label().map(|label| {
             text(label)
                 .key("terminal-backend")
+                .min_w(60.0)
                 .font(kit.ty.small)
                 .color(kit.c.text_muted)
+                .shrink()
+                .truncate_middle()
+        }))
+        .children(paths.map(|(checkout, _)| {
+            let path = checkout.display().to_string();
+            text(&path)
+                .key("terminal-checkout")
+                .help(format!("Terminal checkout · {path}"))
+                .font(kit.ty.small)
+                .color(kit.c.text_muted)
+                .shrink()
+                .truncate_middle()
+        }))
+        .children(paths.and_then(|(_, linked)| linked).map(|root| {
+            let label = format!("Review · {}", root.display());
+            text(&label)
+                .key("terminal-review-worktree")
+                .help(label)
+                .font(kit.ty.small)
+                .color(kit.c.warning.fg)
                 .shrink()
                 .truncate_middle()
         }))

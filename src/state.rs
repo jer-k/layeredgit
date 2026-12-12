@@ -16,7 +16,7 @@ pub(crate) use pulse::PulseDirection;
 #[cfg(test)]
 mod tests;
 
-use std::{cell::Cell, collections::HashSet, ops::Range, rc::Rc, sync::Arc};
+use std::{cell::Cell, collections::HashSet, ops::Range, path::PathBuf, rc::Rc, sync::Arc};
 
 use rune::{ScrollPos, Tx, Waker};
 
@@ -48,6 +48,7 @@ pub(crate) struct State {
     pub(crate) review: Arc<Review>,
     pub(crate) status: Status,
     pub(crate) has_worktree: bool,
+    review_worktree: Option<PathBuf>,
     previous_live_filter: Filter,
     pub(crate) scroll_position: Rc<Cell<ScrollPos>>,
     pub(crate) selection: DiffSelection,
@@ -119,6 +120,7 @@ impl State {
             review: Arc::new(review),
             status,
             has_worktree: true,
+            review_worktree: None,
             previous_live_filter: Filter::All,
             scroll_position: Rc::default(),
             selection: DiffSelection::default(),
@@ -242,7 +244,9 @@ impl State {
         pulse_ended || reloaded || updated_summary || terminal_changed || found || feedback_changed
     }
 
-    fn set_worktree(&mut self, enabled: bool) {
+    fn set_worktree(&mut self, worktree: Option<PathBuf>) {
+        let enabled = worktree.is_some();
+        self.review_worktree = worktree;
         if self.has_worktree != enabled {
             self.has_worktree = enabled;
             if enabled {

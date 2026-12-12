@@ -41,10 +41,13 @@ impl Repository {
         self.preview(None).map(|(input, _)| input)
     }
 
-    pub(crate) fn preview(&self, head: Option<&OsStr>) -> Result<(ReviewInput, bool), Error> {
+    pub(crate) fn preview(
+        &self,
+        head: Option<&OsStr>,
+    ) -> Result<(ReviewInput, Option<PathBuf>), Error> {
         let repo = Repo::open(&self.path)?;
         let comparison = self.comparison(&repo, head)?;
-        let worktree = comparison.revisions.worktree().is_some();
+        let worktree = comparison.revisions.worktree().map(Path::to_owned);
         Ok((Self::read_input(repo, &comparison)?, worktree))
     }
 
