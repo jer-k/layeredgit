@@ -6,7 +6,7 @@ use rune::{HighlightLayoutBatch, Key, KeyEvent, Latest, TextEdit, Tx};
 
 use crate::{
     keymap::{Action, Context},
-    model::{FileBody, search::Matches},
+    model::{FileBody, Review, search::Matches},
     selection::SCROLL_KEY,
 };
 
@@ -16,7 +16,14 @@ pub(crate) const BAR_KEY: &str = "find-bar";
 pub(crate) const INPUT_KEY: &str = "find-input";
 pub(crate) const ACTIVE_HIGHLIGHT: &str = "current-find-match";
 
+#[derive(Clone, Copy)]
+struct Anchor {
+    line: (usize, usize),
+    occurrence: usize,
+}
+
 pub(crate) struct Find {
+    anchor: Option<Anchor>,
     pub(crate) open: bool,
     pub(crate) query: TextEdit,
     pub(crate) pending: bool,
@@ -30,6 +37,7 @@ pub(crate) struct Find {
 impl Default for Find {
     fn default() -> Self {
         Self {
+            anchor: None,
             open: false,
             query: TextEdit::default(),
             pending: false,
@@ -50,6 +58,7 @@ impl Find {
     }
 
     fn clear_results(&mut self) {
+        self.anchor = None;
         self.job.cancel();
         self.pending = false;
         self.results = Matches::default();
@@ -112,6 +121,33 @@ impl State {
         );
     }
 
+    /// Carry the occurrence through consecutive reloads even while matching
+    /// is still pending. Edits to the query continue to start a fresh search.
+    pub(super) fn reload_find(&mut self, old: &Review, files: &[Option<usize>], same: bool) {
+        if !self.find.open {
+            return;
+        }
+        let relocate = || {
+            let Anchor {
+                line: (file, line),
+                occurrence,
+            } = self.find.anchor?;
+            let next = (*files.get(file)?)?;
+            let line = self
+                .review
+                .files
+                .get(next)?
+                .relocated_line(old.files.get(file)?, line)?;
+            Some(Anchor {
+                line: (next, line),
+                occurrence,
+            })
+        };
+        let anchor = if same { relocate() } else { None };
+        self.refresh_find();
+        self.find.anchor = anchor;
+    }
+
     pub(super) fn poll_find(&mut self, tx: &mut Tx) -> bool {
         let Some(results) = self.find.job.take() else {
             return false;
@@ -119,7 +155,16 @@ impl State {
         self.find.pending = false;
         self.find.results = results;
         self.find.version = self.find.version.wrapping_add(1);
-        self.show_match(0, tx);
+        let index = self
+            .find
+            .anchor
+            .take()
+            .and_then(|anchor| {
+                let range = self.find.results.line(anchor.line)?;
+                Some((range.start + anchor.occurrence).min(range.end - 1))
+            })
+            .unwrap_or(0);
+        self.show_match(index, tx);
         true
     }
 
@@ -172,6 +217,10 @@ impl State {
         };
         let (file, line) = hit.line;
         self.find.current = Some(index);
+        self.find.anchor = self.find.results.line(hit.line).map(|range| Anchor {
+            line: hit.line,
+            occurrence: index - range.start,
+        });
         let expanded_file = self.collapsed.remove(&file);
         let expanded_fold = self
             .review
